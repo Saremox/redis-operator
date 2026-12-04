@@ -104,11 +104,14 @@
               }
             },
             "livenessProbe": {
-              "failureThreshold": 6,
-              "httpGet": {
-                "path": "/healthz",
-                "port": 8080
+              "exec": {
+                "command": [
+                  "sh",
+                  "-c",
+                  "t=; command -v timeout >/dev/null 2>&1 && t=\"timeout 2\"; $t redis-cli -h $(hostname) -p 6379 --user pinger --pass pingpass --no-auth-warning ping | grep -qE '^(PONG|LOADING)'"
+                ]
               },
+              "failureThreshold": 6,
               "initialDelaySeconds": 30,
               "periodSeconds": 15,
               "timeoutSeconds": 5
@@ -119,21 +122,16 @@
                 "containerPort": 6379,
                 "name": "redis",
                 "protocol": "TCP"
-              },
-              {
-                "containerPort": 8080,
-                "name": "health",
-                "protocol": "TCP"
               }
             ],
             "readinessProbe": {
-              "failureThreshold": 3,
-              "httpGet": {
-                "path": "/readyz",
-                "port": 8080
+              "exec": {
+                "command": [
+                  "/bin/sh",
+                  "/redis-readiness/ready.sh"
+                ]
               },
               "initialDelaySeconds": 30,
-              "periodSeconds": 10,
               "timeoutSeconds": 5
             },
             "resources": {},
@@ -166,10 +164,6 @@
               {
                 "mountPath": "/data",
                 "name": "redis-data"
-              },
-              {
-                "mountPath": "/controller",
-                "name": "instance-manager"
               }
             ]
           }
@@ -179,21 +173,21 @@
         "initContainers": [
           {
             "command": [
-              "/usr/local/bin/redis-instance",
-              "bootstrap",
-              "/controller/redis-instance"
+              "sh",
+              "-c",
+              "find /data -maxdepth 1 -type f -name 'temp-*.rdb' -delete"
             ],
-            "image": "ghcr.io/saremox/redis-operator:4.1.0",
+            "image": "redis:7.2.12-alpine",
             "imagePullPolicy": "Always",
-            "name": "instance-manager-init",
+            "name": "rdb-tempfile-cleanup",
             "resources": {
               "limits": {
-                "cpu": "100m",
-                "memory": "64Mi"
+                "cpu": "10m",
+                "memory": "32Mi"
               },
               "requests": {
                 "cpu": "10m",
-                "memory": "16Mi"
+                "memory": "32Mi"
               }
             },
             "securityContext": {
@@ -211,8 +205,8 @@
             },
             "volumeMounts": [
               {
-                "mountPath": "/controller",
-                "name": "instance-manager"
+                "mountPath": "/data",
+                "name": "redis-data"
               }
             ]
           }
@@ -251,10 +245,6 @@
           {
             "emptyDir": {},
             "name": "redis-data"
-          },
-          {
-            "emptyDir": {},
-            "name": "instance-manager"
           }
         ]
       }

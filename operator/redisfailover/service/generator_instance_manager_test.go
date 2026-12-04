@@ -9,6 +9,7 @@ import (
 	corev1 "k8s.io/api/core/v1"
 
 	redisfailoverv1 "github.com/saremox/redis-operator/api/redisfailover/v1"
+	"github.com/saremox/redis-operator/version"
 )
 
 // The init container replaces upstream's rdb-tempfile-cleanup container, so
@@ -130,7 +131,7 @@ func TestInstanceManagerInitContainerFallsBackToTheDefaultImage(t *testing.T) {
 	ss := redisStatefulSetFor(t, nil)
 
 	require.NotEmpty(t, ss.Spec.Template.Spec.InitContainers)
-	assert.Equal(t, redisfailoverv1.DefaultInstanceManagerImage,
+	assert.Equal(t, "ghcr.io/saremox/redis-operator:"+version.Version,
 		ss.Spec.Template.Spec.InitContainers[0].Image)
 }
 
@@ -169,7 +170,7 @@ func TestInstanceManagerIgnoresAnEmptyOperatorImage(t *testing.T) {
 	ss := redisStatefulSetFor(t, nil)
 
 	require.NotEmpty(t, ss.Spec.Template.Spec.InitContainers)
-	assert.Equal(t, redisfailoverv1.DefaultInstanceManagerImage,
+	assert.Equal(t, "ghcr.io/saremox/redis-operator:"+version.Version,
 		ss.Spec.Template.Spec.InitContainers[0].Image)
 }
 
@@ -209,4 +210,30 @@ func TestTheOperatorPullPolicyDoesNotReachTheRedisContainer(t *testing.T) {
 
 	require.NotEmpty(t, ss.Spec.Template.Spec.Containers)
 	assert.Equal(t, corev1.PullIfNotPresent, ss.Spec.Template.Spec.Containers[0].ImagePullPolicy)
+}
+
+// A custom redis.command replaces the manager, so the pod must not get probes
+// that only the manager serves. It keeps the pod layout of 4.2.
+func TestCustomRedisCommandRunsWithoutTheInstanceManager(t *testing.T) {
+	ss := redisStatefulSetFor(t, func(rf *redisfailoverv1.RedisFailover) {
+		rf.Spec.Redis.Command = []string{"redis-server", "/redis/redis.conf"}
+	})
+
+	spec := ss.Spec.Template.Spec
+	require.NotEmpty(t, spec.InitContainers)
+	assert.Equal(t, "rdb-tempfile-cleanup", spec.InitContainers[0].Name)
+	redis := spec.Containers[0]
+	assert.Equal(t, []string{"redis-server", "/redis/redis.conf"}, redis.Command)
+	require.NotNil(t, redis.LivenessProbe)
+	assert.Nil(t, redis.LivenessProbe.HTTPGet)
+	assert.NotNil(t, redis.LivenessProbe.Exec)
+	require.NotNil(t, redis.ReadinessProbe)
+	assert.Nil(t, redis.ReadinessProbe.HTTPGet)
+	assert.NotNil(t, redis.ReadinessProbe.Exec)
+	for _, p := range redis.Ports {
+		assert.NotEqual(t, "health", p.Name)
+	}
+	for _, v := range spec.Volumes {
+		assert.NotEqual(t, "instance-manager", v.Name)
+	}
 }

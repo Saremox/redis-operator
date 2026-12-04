@@ -177,7 +177,7 @@
               "bootstrap",
               "/controller/redis-instance"
             ],
-            "image": "ghcr.io/saremox/redis-operator:4.1.0",
+            "image": "ghcr.io/saremox/redis-operator:dev",
             "imagePullPolicy": "Always",
             "name": "instance-manager-init",
             "resources": {
