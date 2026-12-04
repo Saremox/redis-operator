@@ -198,6 +198,14 @@ func (r *RedisFailoverHandler) replaceStaleMaster(rf *redisfailoverv1.RedisFailo
 		r.handoverRetries.Delete(failoverKey(rf))
 		return nil, nil
 	}
+	// A held master is no wait of the rollout, so it gives no stall message.
+	// Its stale revision keeps an autoscaler step from the start.
+	if rf.Annotations[holdMasterRolloutAnnotation] == "true" {
+		msg := fmt.Sprintf("the %s annotation holds master pod %s on revision %s", holdMasterRolloutAnnotation, master, masterRevision)
+		r.logger.WithField("namespace", rf.Namespace).WithField("name", rf.Name).WithField("pod", master).Infof("%s", msg)
+		rf.Status.Message = msg
+		return nil, nil
+	}
 	// Resizing in place needs no failover, so it skips the gate below.
 	if wait, err := r.redisPodsSettled(rf, ssUR); err != nil || wait != nil {
 		return wait, err

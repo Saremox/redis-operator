@@ -257,6 +257,44 @@ func TestUpdateRedisesPodsKeepsWaitingAcrossErrors(t *testing.T) {
 	}
 }
 
+func TestUpdateRedisesPodsHoldsTheMaster(t *testing.T) {
+	const held = "the redisfailovers.databases.spotahome.com/hold-master-rollout annotation holds master pod rfr-test-0 on revision old"
+	tests := []struct {
+		value string
+		held  bool
+	}{
+		{value: "true", held: true},
+		{value: "false"},
+		{value: "yes"},
+	}
+	for _, test := range tests {
+		t.Run(test.value, func(t *testing.T) {
+			rt := newRolloutTest(t)
+			rt.synced = true
+			rt.pods[1].Status.Conditions = podReady
+			rt.rf.Annotations = map[string]string{holdMasterRolloutAnnotation: test.value}
+			if !test.held {
+				rt.heal.On("ResizePodInPlace", rt.rf, "rfr-test-0", "new", rfservice.AutoscalerLimits{}).Once().Return(rfservice.ResizeResult{Action: rfservice.ResizeWaiting}, nil)
+				assert.Empty(t, rt.update(""))
+				rt.heal.AssertExpectations(t)
+				return
+			}
+
+			// The hold is no stalled wait, so the message stays the same.
+			assert.Equal(t, held, rt.update(""))
+			rt.wait()
+			assert.Equal(t, held, rt.update(""))
+			rt.heal.AssertNotCalled(t, "ResizePodInPlace", mock.Anything, mock.Anything, mock.Anything, mock.Anything)
+
+			// Without the annotation, the master replacement continues.
+			delete(rt.rf.Annotations, holdMasterRolloutAnnotation)
+			rt.heal.On("ResizePodInPlace", rt.rf, "rfr-test-0", "new", rfservice.AutoscalerLimits{}).Once().Return(rfservice.ResizeResult{Action: rfservice.ResizeWaiting}, nil)
+			assert.Empty(t, rt.update(""))
+			rt.heal.AssertExpectations(t)
+		})
+	}
+}
+
 func TestRolloutWaitString(t *testing.T) {
 	assert.Equal(t, "pod rfr-test-1 is not ready", (&rolloutWait{pod: "rfr-test-1", reason: "not ready"}).String())
 	assert.Equal(t, "2 of 3 pods exist", (&rolloutWait{reason: "2 of 3 pods exist"}).String())

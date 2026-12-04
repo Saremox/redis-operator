@@ -114,6 +114,24 @@ With Sentinel, the master pod waits until the Sentinel Deployment has finished i
 
 The same wait applies when a Sentinel pod is not available outside a rollout, for example a pod in `CrashLoopBackOff`. A restart of the operator starts the 10 minutes again, because the operator keeps the start of the wait in memory.
 
+## Manual operations
+
+Two annotations on the RedisFailover stop a part of the reconcile. The operator reads them at each reconcile, so a change applies without a restart of the operator. Only the value `"true"` has an effect.
+
+- `redisfailovers.databases.spotahome.com/skip-reconcile` stops each reconcile after the finalizer step. The operator does not change the objects, the pods or Redis. Use it to repair a cluster by hand.
+- `redisfailovers.databases.spotahome.com/hold-master-rollout` lets a rollout replace the replicas, but keeps the master pod on its old revision. Use it to select the time of the master handover, because the handover interrupts the clients.
+
+To hold the master during a spec change:
+
+1. Set the annotation:
+   `kubectl annotate redisfailover <NAME> redisfailovers.databases.spotahome.com/hold-master-rollout=true`
+2. Apply the spec change.
+3. Wait until the status message is `the redisfailovers.databases.spotahome.com/hold-master-rollout annotation holds master pod <POD> on revision <REVISION>`. All replicas then have the new spec.
+4. At the time of your maintenance window, remove the annotation:
+   `kubectl annotate redisfailover <NAME> redisfailovers.databases.spotahome.com/hold-master-rollout-`
+
+The next reconcile then replaces the master with the normal handover. The hold is not a wait, so the 10 minute stall message does not apply. An autoscaler step does not start while the master is on the old revision. The hold has no effect on a failover. When Sentinel or the operator makes a replica the new master, the rollout replaces the old master as a replica.
+
 ## Pod updates with one Redis pod
 
 With two or more Redis pods, the master role moves to a replica before the master pod stops, except in the cases below. In operator-managed mode, the operator sends `FAILOVER`. With Sentinel, the default shutdown script asks Sentinel for a failover. With `redis.replicas: 1`, no other pod can take the role. Thus a pod replacement, for example after a change of `redis.image`, stops the writes until the new pod is master and Ready. An in-place resize does not replace the pod.
