@@ -16718,8 +16718,8 @@ spec:
                     - type: string
                     description: |-
                       PodDisruptionBudgetMinAvailable overrides the PodDisruptionBudget
-                      minAvailable for the sentinel pods. Defaults to 2 (or 1 when sentinel
-                      replicas <= 2).
+                      minAvailable for the sentinel pods. Defaults to the Sentinel quorum,
+                      replicas/2+1 (or 1 when sentinel replicas <= 2).
                     x-kubernetes-int-or-string: true
                   priorityClassName:
                     description: |-
