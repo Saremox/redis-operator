@@ -335,6 +335,24 @@ func (_m *Services) DeleteServiceAccount(namespace string, name string) error {
 	return r0
 }
 
+// DeleteStatefulSet provides a mock function with given fields: namespace, name
+func (_m *Services) DeleteStatefulSet(namespace string, name string) error {
+	ret := _m.Called(namespace, name)
+
+	if len(ret) == 0 {
+		panic("no return value specified for DeleteStatefulSet")
+	}
+
+	var r0 error
+	if rf, ok := ret.Get(0).(func(string, string) error); ok {
+		r0 = rf(namespace, name)
+	} else {
+		r0 = ret.Error(0)
+	}
+
+	return r0
+}
+
 // GetConfigMap provides a mock function with given fields: namespace, name
 func (_m *Services) GetConfigMap(namespace string, name string) (*v1.ConfigMap, error) {
 	ret := _m.Called(namespace, name)
@@ -593,6 +611,36 @@ func (_m *Services) GetSecret(namespace string, name string) (*v1.Secret, error)
 	} else {
 		if ret.Get(0) != nil {
 			r0 = ret.Get(0).(*v1.Secret)
+		}
+	}
+
+	if rf, ok := ret.Get(1).(func(string, string) error); ok {
+		r1 = rf(namespace, name)
+	} else {
+		r1 = ret.Error(1)
+	}
+
+	return r0, r1
+}
+
+// GetSentinelPods provides a mock function with given fields: namespace, name
+func (_m *Services) GetSentinelPods(namespace string, name string) (*v1.PodList, error) {
+	ret := _m.Called(namespace, name)
+
+	if len(ret) == 0 {
+		panic("no return value specified for GetSentinelPods")
+	}
+
+	var r0 *v1.PodList
+	var r1 error
+	if rf, ok := ret.Get(0).(func(string, string) (*v1.PodList, error)); ok {
+		return rf(namespace, name)
+	}
+	if rf, ok := ret.Get(0).(func(string, string) *v1.PodList); ok {
+		r0 = rf(namespace, name)
+	} else {
+		if ret.Get(0) != nil {
+			r0 = ret.Get(0).(*v1.PodList)
 		}
 	}
 

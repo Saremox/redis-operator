@@ -643,13 +643,14 @@ func TestProbeCommands(t *testing.T) {
 	ms := &mK8SService.Services{}
 	ms.On("CreateOrUpdatePodDisruptionBudget", namespace, mock.Anything).Return(nil, nil)
 	ms.On("CreateOrUpdateServiceAccount", namespace, mock.Anything).Return(nil)
+	noSentinelWorkloads(ms)
 	ms.On("CreateOrUpdateDeployment", namespace, mock.Anything).Once().Run(func(args mock.Arguments) {
 		c := args.Get(1).(*appsv1.Deployment).Spec.Template.Spec.Containers[0]
 		probes["sentinel liveness"] = c.LivenessProbe
 		probes["sentinel readiness"] = c.ReadinessProbe
 	}).Return(nil)
 	client := rfservice.NewRedisFailoverKubeClient(ms, log.Dummy, metrics.Dummy)
-	require.NoError(t, client.EnsureSentinelDeployment(generateRF(), nil, []metav1.OwnerReference{}))
+	require.NoError(t, client.EnsureSentinelWorkload(generateRF(), nil, []metav1.OwnerReference{}))
 
 	fakeCLI := `#!/bin/sh
 [ "$FAKE_FROZEN" = 1 ] && exec sleep 10

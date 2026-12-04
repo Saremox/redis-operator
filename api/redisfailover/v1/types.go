@@ -365,6 +365,13 @@ type SentinelSettings struct {
 	// DisablePodDisruptionBudget removes the PodDisruptionBudget of the
 	// Sentinel pods. Defaults to false.
 	DisablePodDisruptionBudget bool `json:"disablePodDisruptionBudget,omitempty"`
+	// Workload is the kind of workload that runs the Sentinel pods: Deployment
+	// or StatefulSet. Defaults to Deployment. A StatefulSet gives each
+	// Sentinel the DNS name <pod>.rfs-<NAME>.<namespace>.svc. A change moves
+	// one Sentinel for each reconcile, so the number of Sentinels stays at
+	// replicas. strategy applies only to a Deployment.
+	// +kubebuilder:validation:Enum=Deployment;StatefulSet
+	Workload SentinelWorkload `json:"workload,omitempty"`
 	// Strategy overrides the update strategy of the sentinel Deployment, for
 	// example to set rollingUpdate maxSurge and maxUnavailable. Defaults to the
 	// Kubernetes default RollingUpdate strategy.
@@ -374,6 +381,18 @@ type SentinelSettings struct {
 	// replicas/2+1 (or 1 when sentinel replicas <= 2).
 	PodDisruptionBudgetMinAvailable *intstr.IntOrString `json:"podDisruptionBudgetMinAvailable,omitempty"`
 }
+
+// SentinelWorkload is the kind of workload that runs the Sentinel pods.
+type SentinelWorkload string
+
+const (
+	// SentinelWorkloadDeployment runs the Sentinel pods in the Deployment
+	// rfs-<NAME>.
+	SentinelWorkloadDeployment SentinelWorkload = "Deployment"
+	// SentinelWorkloadStatefulSet runs the Sentinel pods in the StatefulSet
+	// rfs-<NAME>.
+	SentinelWorkloadStatefulSet SentinelWorkload = "StatefulSet"
+)
 
 // AuthSettings configures the Redis password.
 type AuthSettings struct {

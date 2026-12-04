@@ -562,6 +562,79 @@ jobs:
             fi
           done
 
+      - name: Move the Sentinels to a StatefulSet and back
+        run: |
+          # test-probes runs without Sentinel, so this step has its own
+          # RedisFailover.
+          kubectl apply -f - <<EOF
+          apiVersion: databases.spotahome.com/v1
+          kind: RedisFailover
+          metadata:
+            name: test-move
+          spec:
+            sentinel:
+              enabled: true
+              replicas: 3
+              imagePullPolicy: IfNotPresent
+              resources:
+                requests:
+                  cpu: 10m
+                  memory: 32Mi
+            redis:
+              replicas: 2
+              imagePullPolicy: IfNotPresent
+              instanceManagerImage: ghcr.io/saremox/redis-operator:test
+              resources:
+                requests:
+                  cpu: 10m
+                  memory: 64Mi
+                limits:
+                  memory: 256Mi
+          EOF
+          for i in $(seq 1 60); do
+            READY=$(kubectl get deployment rfs-test-move -o jsonpath='{.status.readyReplicas}' 2>/dev/null || true)
+            [ "$READY" = "3" ] && break
+            sleep 5
+          done
+          if [ "$READY" != "3" ]; then
+            echo "✗ The Sentinels of test-move are not ready"
+            kubectl get pods -l app.kubernetes.io/name=test-move
+            exit 1
+          fi
+          # The operator moves one Sentinel at a time. The number of Sentinel
+          # pods that do not terminate must stay between replicas - 1 and
+          # replicas, so the quorum holds during the move.
+          move() {
+            local to=$1 old=$2
+            kubectl patch rf test-move --type merge -p "{\"spec\":{\"sentinel\":{\"workload\":\"$to\"}}}"
+            for i in $(seq 1 120); do
+              LIVE=$(kubectl get pods -l app.kubernetes.io/component=sentinel,app.kubernetes.io/name=test-move -o json \
+                | jq '[.items[] | select(.metadata.deletionTimestamp == null)] | length')
+              if [ "$LIVE" -lt 2 ] || [ "$LIVE" -gt 3 ]; then
+                echo "✗ $LIVE Sentinel pods during the move to $to"
+                exit 1
+              fi
+              OLD=$(kubectl get "$old" rfs-test-move --ignore-not-found -o name)
+              READY=$(kubectl get "${to,,}" rfs-test-move -o jsonpath='{.status.readyReplicas}' 2>/dev/null || true)
+              if [ -z "$OLD" ] && [ "$READY" = "3" ]; then
+                echo "✓ The Sentinels run in the $to after $((i * 5))s"
+                return 0
+              fi
+              sleep 5
+            done
+            echo "✗ The move to $to did not finish"
+            kubectl get pods,deploy,sts -l app.kubernetes.io/name=test-move
+            exit 1
+          }
+          move StatefulSet deployment
+          kubectl get svc rfs-h-test-move
+          move Deployment statefulset
+          if kubectl get svc rfs-h-test-move 2>/dev/null; then
+            echo "✗ The headless Sentinel Service still exists"
+            exit 1
+          fi
+          kubectl delete rf test-move --wait=true
+
       - name: Test Redis functionality after all probe tests
         run: |
           echo "Final verification: Redis cluster is functional..."

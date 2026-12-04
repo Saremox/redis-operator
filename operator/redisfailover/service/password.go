@@ -175,7 +175,7 @@ func (r *RedisFailoverHealer) ApplySentinelPassword(rf *redisfailoverv1.RedisFai
 	if !rf.SentinelsAllowed() {
 		return true, nil
 	}
-	sps, err := r.k8sService.GetDeploymentPods(rf.Namespace, GetSentinelName(rf))
+	sps, err := r.k8sService.GetSentinelPods(rf.Namespace, GetSentinelName(rf))
 	if err != nil {
 		return false, err
 	}

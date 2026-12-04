@@ -20,17 +20,17 @@ import (
 )
 
 // ---------------------------------------------------------------------------
-// EnsureSentinelDeployment / auto-provisioned ServiceAccount
+// EnsureSentinelWorkload / auto-provisioned ServiceAccount
 //
 // PR #43 originally built the ServiceAccount object in generateSentinelDeployment
 // but never persisted it against the k8s API -- the Sentinel Deployment would
 // reference a ServiceAccount name that was never actually created. These tests
-// pin the fixed behavior: EnsureSentinelDeployment must create the ServiceAccount
+// pin the fixed behavior: EnsureSentinelWorkload must create the ServiceAccount
 // itself before/alongside the Deployment when the user has not set one, and must
 // never touch it when the user already provided their own.
 // ---------------------------------------------------------------------------
 
-func TestEnsureSentinelDeploymentCreatesServiceAccountWhenUnset(t *testing.T) {
+func TestEnsureSentinelWorkloadCreatesServiceAccountWhenUnset(t *testing.T) {
 	assert := assert.New(t)
 	rf := generateRF()
 	rf.Spec.Sentinel.ServiceAccountName = ""
@@ -46,12 +46,13 @@ func TestEnsureSentinelDeploymentCreatesServiceAccountWhenUnset(t *testing.T) {
 	ms.On("CreateOrUpdateServiceAccount", namespace, mock.Anything).Once().Run(func(args mock.Arguments) {
 		gotSA = args.Get(1).(*corev1.ServiceAccount)
 	}).Return(nil)
+	noSentinelWorkloads(ms)
 	ms.On("CreateOrUpdateDeployment", namespace, mock.Anything).Once().Run(func(args mock.Arguments) {
 		gotDeployment = args.Get(1).(*appsv1.Deployment)
 	}).Return(nil)
 
 	client := rfservice.NewRedisFailoverKubeClient(ms, log.Dummy, metrics.Dummy)
-	err := client.EnsureSentinelDeployment(rf, labels, ownerRefs)
+	err := client.EnsureSentinelWorkload(rf, labels, ownerRefs)
 
 	require.NoError(t, err)
 	ms.AssertExpectations(t)
@@ -69,7 +70,7 @@ func TestEnsureSentinelDeploymentCreatesServiceAccountWhenUnset(t *testing.T) {
 	}
 }
 
-func TestEnsureSentinelDeploymentDoesNotTouchExistingServiceAccount(t *testing.T) {
+func TestEnsureSentinelWorkloadDoesNotTouchExistingServiceAccount(t *testing.T) {
 	assert := assert.New(t)
 	rf := generateRF()
 	rf.Spec.Sentinel.ServiceAccountName = "user-provided-sa"
@@ -78,6 +79,7 @@ func TestEnsureSentinelDeploymentDoesNotTouchExistingServiceAccount(t *testing.T
 
 	ms := &mK8SService.Services{}
 	ms.On("CreateOrUpdatePodDisruptionBudget", namespace, mock.Anything).Once().Return(nil)
+	noSentinelWorkloads(ms)
 	ms.On("CreateOrUpdateDeployment", namespace, mock.Anything).Once().Run(func(args mock.Arguments) {
 		gotDeployment = args.Get(1).(*appsv1.Deployment)
 	}).Return(nil)
@@ -86,7 +88,7 @@ func TestEnsureSentinelDeploymentDoesNotTouchExistingServiceAccount(t *testing.T
 	ms.On("GetServiceAccount", namespace, autoName).Once().Return(nil, apierrors.NewNotFound(corev1.Resource("serviceaccounts"), autoName))
 
 	client := rfservice.NewRedisFailoverKubeClient(ms, log.Dummy, metrics.Dummy)
-	err := client.EnsureSentinelDeployment(rf, nil, []metav1.OwnerReference{})
+	err := client.EnsureSentinelWorkload(rf, nil, []metav1.OwnerReference{})
 
 	require.NoError(t, err)
 	ms.AssertExpectations(t)
@@ -98,7 +100,7 @@ func TestEnsureSentinelDeploymentDoesNotTouchExistingServiceAccount(t *testing.T
 	}
 }
 
-func TestEnsureSentinelDeploymentPropagatesServiceAccountCreationError(t *testing.T) {
+func TestEnsureSentinelWorkloadPropagatesServiceAccountCreationError(t *testing.T) {
 	rf := generateRF()
 	rf.Spec.Sentinel.ServiceAccountName = ""
 
@@ -107,7 +109,7 @@ func TestEnsureSentinelDeploymentPropagatesServiceAccountCreationError(t *testin
 	ms.On("CreateOrUpdateServiceAccount", namespace, mock.Anything).Once().Return(errors.New("service account creation failed"))
 
 	client := rfservice.NewRedisFailoverKubeClient(ms, log.Dummy, metrics.Dummy)
-	err := client.EnsureSentinelDeployment(rf, nil, []metav1.OwnerReference{})
+	err := client.EnsureSentinelWorkload(rf, nil, []metav1.OwnerReference{})
 
 	require.Error(t, err)
 	// The Deployment must never be written once provisioning its own
@@ -167,4 +169,19 @@ func TestEnsureRecordsOneStatusPerOperation(t *testing.T) {
 			mrec.AssertNumberOfCalls(t, "RecordEnsureOperation", 1)
 		})
 	}
+}
+
+// noSentinelWorkloads makes ms answer that no Sentinel Deployment or
+// StatefulSet exists yet.
+func noSentinelWorkloads(ms *mK8SService.Services) {
+	ms.On("GetDeployment", mock.Anything, mock.Anything).Maybe().Return(nil, apierrors.NewNotFound(appsv1.Resource("deployments"), "rfs"))
+	ms.On("GetStatefulSet", mock.Anything, mock.Anything).Maybe().Return(nil, apierrors.NewNotFound(appsv1.Resource("statefulsets"), "rfs"))
+}
+
+// noSentinelStatefulSet makes ms answer that no Sentinel StatefulSet and no
+// headless Sentinel Service exist.
+func noSentinelStatefulSet(ms *mK8SService.Services) {
+	rf := generateRF()
+	ms.On("GetStatefulSet", mock.Anything, rfservice.GetSentinelName(rf)).Maybe().Return(nil, apierrors.NewNotFound(appsv1.Resource("statefulsets"), "rfs"))
+	ms.On("GetService", mock.Anything, rfservice.GetSentinelHeadlessName(rf)).Maybe().Return(nil, apierrors.NewNotFound(corev1.Resource("services"), "rfs-h"))
 }

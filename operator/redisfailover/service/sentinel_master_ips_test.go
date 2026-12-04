@@ -31,7 +31,7 @@ func TestGetSentinelMasterIPsKeepsASentinelWithAnError(t *testing.T) {
 		{ObjectMeta: metav1.ObjectMeta{DeletionTimestamp: &metav1.Time{}}, Status: corev1.PodStatus{PodIP: "6.6.6.6", Phase: corev1.PodRunning}},
 	}}
 	ms := &mK8SService.Services{}
-	ms.On("GetDeploymentPods", namespace, rfservice.GetSentinelName(rf)).Once().Return(pods, nil)
+	ms.On("GetSentinelPods", namespace, rfservice.GetSentinelName(rf)).Once().Return(pods, nil)
 	mr := &mRedisService.Client{}
 	mr.On("GetSentinelMasterIP", "1.1.1.1").Once().Return("10.0.0.1", nil)
 	mr.On("GetSentinelMasterIP", "2.2.2.2").Once().Return("", errors.New("i/o timeout"))
@@ -50,7 +50,7 @@ func TestGetSentinelMasterIPsKeepsASentinelWithAnError(t *testing.T) {
 func TestGetSentinelMasterIPsWithoutTheSentinelPods(t *testing.T) {
 	rf := generateRF()
 	ms := &mK8SService.Services{}
-	ms.On("GetDeploymentPods", namespace, rfservice.GetSentinelName(rf)).Once().Return(nil, errors.New("boom"))
+	ms.On("GetSentinelPods", namespace, rfservice.GetSentinelName(rf)).Once().Return(nil, errors.New("boom"))
 	checker := rfservice.NewRedisFailoverChecker(ms, &mRedisService.Client{}, log.DummyLogger{}, metrics.Dummy)
 
 	ips, err := checker.GetSentinelMasterIPs(rf)

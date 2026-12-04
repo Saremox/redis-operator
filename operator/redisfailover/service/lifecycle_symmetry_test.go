@@ -50,7 +50,7 @@ func sentinelLifecycleRF() *redisfailoverv1.RedisFailover {
 // (app.kubernetes.io/name=<rf>,app.kubernetes.io/component=sentinel). It is
 // deliberately inventory-based rather than a hand-maintained list of expected
 // names: it counts whatever actually exists, so a future resource kind added
-// to EnsureSentinelDeployment (the way the ServiceAccount was, before it was
+// to EnsureSentinelWorkload (the way the ServiceAccount was, before it was
 // found missing from cleanup) is caught by this test going stale-empty
 // instead of silently leaking, with no per-resource-kind test edit needed.
 func sentinelResourceInventory(t *testing.T, kubecli *kubefake.Clientset, rf *redisfailoverv1.RedisFailover) map[string]int {
@@ -100,7 +100,7 @@ func TestSentinelResourceLifecycleSymmetry(t *testing.T) {
 	// sentinelsAllowed is true.
 	assert.NoError(t, client.EnsureSentinelService(rf, labels, ownerRefs))
 	assert.NoError(t, client.EnsureSentinelConfigMap(rf, labels, ownerRefs))
-	assert.NoError(t, client.EnsureSentinelDeployment(rf, labels, ownerRefs))
+	assert.NoError(t, client.EnsureSentinelWorkload(rf, labels, ownerRefs))
 
 	before := sentinelResourceInventory(t, kubecli, rf)
 	for kind, count := range before {
@@ -148,7 +148,7 @@ func TestSentinelResourceLifecycleSymmetryPreservesUserServiceAccount(t *testing
 
 	assert.NoError(t, client.EnsureSentinelService(rf, labels, ownerRefs))
 	assert.NoError(t, client.EnsureSentinelConfigMap(rf, labels, ownerRefs))
-	assert.NoError(t, client.EnsureSentinelDeployment(rf, labels, ownerRefs))
+	assert.NoError(t, client.EnsureSentinelWorkload(rf, labels, ownerRefs))
 
 	// ensureSentinelServiceAccount must not have run: no operator-owned
 	// ServiceAccount (the sentinel-labeled kind) exists.
@@ -197,7 +197,7 @@ func TestDisablePodDisruptionBudgetDeletesExistingPDB(t *testing.T) {
 			pdbName: "rfs-lifecycle",
 			flag:    func(rf *redisfailoverv1.RedisFailover) *bool { return &rf.Spec.Sentinel.DisablePodDisruptionBudget },
 			ensure: func(client *rfservice.RedisFailoverKubeClient, rf *redisfailoverv1.RedisFailover, ownerRefs []metav1.OwnerReference) error {
-				return client.EnsureSentinelDeployment(rf, map[string]string{}, ownerRefs)
+				return client.EnsureSentinelWorkload(rf, map[string]string{}, ownerRefs)
 			},
 		},
 	}
@@ -261,17 +261,17 @@ func TestDisablePodDisruptionBudgetIgnoresForbiddenDelete(t *testing.T) {
 	assert.NoError(t, client.EnsureRedisStatefulset(rf, map[string]string{}, ownerRefs))
 }
 
-// TestEnsureSentinelDeploymentDeletesUnusedServiceAccount covers a
+// TestEnsureSentinelWorkloadDeletesUnusedServiceAccount covers a
 // ServiceAccount that the operator created before the user set
 // sentinel.serviceAccountName.
-func TestEnsureSentinelDeploymentDeletesUnusedServiceAccount(t *testing.T) {
+func TestEnsureSentinelWorkloadDeletesUnusedServiceAccount(t *testing.T) {
 	rf, ownerRefs := ownedLifecycleRF()
 	autoName := rfservice.GetSentinelServiceAccountName(rf)
 	kubecli := kubefake.NewClientset()
 	k8sService := k8s.New(kubecli, redisfailoverfake.NewSimpleClientset(), log.Dummy, metrics.Dummy)
 	client := rfservice.NewRedisFailoverKubeClient(k8sService, log.Dummy, metrics.Dummy)
 	ensure := func() error {
-		return client.EnsureSentinelDeployment(rf, map[string]string{}, ownerRefs)
+		return client.EnsureSentinelWorkload(rf, map[string]string{}, ownerRefs)
 	}
 	saExists := func() bool {
 		_, err := kubecli.CoreV1().ServiceAccounts(rf.Namespace).Get(t.Context(), autoName, metav1.GetOptions{})
@@ -322,9 +322,9 @@ func TestEnsureSentinelDeploymentDeletesUnusedServiceAccount(t *testing.T) {
 	assert.NoError(t, ensure())
 }
 
-// TestEnsureSentinelDeploymentKeepsServiceAccount covers the cases where the
+// TestEnsureSentinelWorkloadKeepsServiceAccount covers the cases where the
 // operator must not delete the ServiceAccount, or where the delete fails.
-func TestEnsureSentinelDeploymentKeepsServiceAccount(t *testing.T) {
+func TestEnsureSentinelWorkloadKeepsServiceAccount(t *testing.T) {
 	tests := []struct {
 		name      string
 		ownerRefs func(ownerRefs []metav1.OwnerReference) []metav1.OwnerReference
@@ -392,7 +392,7 @@ func TestEnsureSentinelDeploymentKeepsServiceAccount(t *testing.T) {
 			if test.ownerRefs != nil {
 				createRefs = test.ownerRefs(ownerRefs)
 			}
-			require.NoError(t, client.EnsureSentinelDeployment(rf, map[string]string{}, createRefs))
+			require.NoError(t, client.EnsureSentinelWorkload(rf, map[string]string{}, createRefs))
 
 			if test.reactor != nil {
 				test.reactor(kubecli)
@@ -400,7 +400,7 @@ func TestEnsureSentinelDeploymentKeepsServiceAccount(t *testing.T) {
 			kubecli.ClearActions()
 			rf.Spec.Sentinel.ServiceAccountName = "user-managed-sa"
 			rf.Spec.Sentinel.Replicas = 5
-			err := client.EnsureSentinelDeployment(rf, map[string]string{}, ownerRefs)
+			err := client.EnsureSentinelWorkload(rf, map[string]string{}, ownerRefs)
 			if test.expErr {
 				require.Error(t, err)
 			} else {

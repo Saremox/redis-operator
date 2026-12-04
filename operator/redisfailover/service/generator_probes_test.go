@@ -85,11 +85,12 @@ func probeComponents() []probeComponent {
 				ms := &mK8SService.Services{}
 				ms.On("CreateOrUpdatePodDisruptionBudget", namespace, mock.Anything).Once().Return(nil, nil)
 				ms.On("CreateOrUpdateServiceAccount", namespace, mock.Anything).Once().Return(nil)
+				noSentinelWorkloads(ms)
 				ms.On("CreateOrUpdateDeployment", namespace, mock.Anything).Once().Run(func(args mock.Arguments) {
 					container = args.Get(1).(*appsv1.Deployment).Spec.Template.Spec.Containers[0]
 				}).Return(nil)
 				client := rfservice.NewRedisFailoverKubeClient(ms, log.Dummy, metrics.Dummy)
-				require.NoError(t, client.EnsureSentinelDeployment(rf, nil, []metav1.OwnerReference{}))
+				require.NoError(t, client.EnsureSentinelWorkload(rf, nil, []metav1.OwnerReference{}))
 				return container
 			},
 			defaults: probes{

@@ -20,8 +20,10 @@ import (
 	kubetesting "k8s.io/client-go/testing"
 	"k8s.io/utils/ptr"
 
+	redisfailoverv1 "github.com/saremox/redis-operator/api/redisfailover/v1"
 	"github.com/saremox/redis-operator/log"
 	"github.com/saremox/redis-operator/metrics"
+	mK8SService "github.com/saremox/redis-operator/mocks/service/k8s"
 	rfservice "github.com/saremox/redis-operator/operator/redisfailover/service"
 	"github.com/saremox/redis-operator/service/k8s"
 )
@@ -139,7 +141,7 @@ func TestUpdateRedisesPodsKeepsTheMasterDuringTheSentinelRollout(t *testing.T) {
 			name:        "a Sentinel pod is terminating",
 			status:      rolledOutSentinels().Status,
 			terminating: true,
-			reason:      "pod rfs-test-old of Deployment rfs-test is terminating",
+			reason:      "Sentinel pod rfs-test-old is terminating",
 		},
 	}
 	for _, test := range tests {
@@ -319,7 +321,7 @@ func TestUpdateRedisesPodsBoundsTheSentinelRolloutWaitOverReconciles(t *testing.
 	reason := "Deployment rfs-test has 4 pods, 3 updated, 3 ready and 3 available, of 3"
 	reconcile := func() string {
 		t.Helper()
-		require.NoError(t, client.EnsureSentinelDeployment(st.rf, map[string]string{}, nil))
+		require.NoError(t, client.EnsureSentinelWorkload(st.rf, map[string]string{}, nil))
 		obj, err := cs.Tracker().Get(gvr, "testns", "rfs-test")
 		require.NoError(t, err)
 		d := obj.(*appsv1.Deployment).DeepCopy()
@@ -381,7 +383,7 @@ func TestUpdateRedisesPodsReadsNoSentinelDeploymentInOperatorManagedMode(t *test
 	assert.Empty(t, rt.update(""))
 	rt.heal.AssertExpectations(t)
 	rt.k8s.AssertNotCalled(t, "GetDeployment", mock.Anything, mock.Anything)
-	rt.k8s.AssertNotCalled(t, "GetDeploymentPods", mock.Anything, mock.Anything)
+	rt.k8s.AssertNotCalled(t, "GetSentinelPods", mock.Anything, mock.Anything)
 }
 
 // A failed read of the Sentinel Deployment or its pods keeps the master pod.
@@ -401,6 +403,89 @@ func TestUpdateRedisesPodsKeepsTheMasterWithoutTheSentinelRollout(t *testing.T) 
 			assert.Error(t, st.handler.UpdateRedisesPods(st.rf))
 			st.assertMasterKept(t)
 			assert.Empty(t, st.requeues)
+		})
+	}
+}
+
+// TestSentinelStatefulSetRolloutReason checks that the master pod waits for a
+// rollout of the Sentinel StatefulSet and for a change of sentinel.workload.
+func TestSentinelStatefulSetRolloutReason(t *testing.T) {
+	done := func() *appsv1.StatefulSet {
+		return &appsv1.StatefulSet{
+			ObjectMeta: metav1.ObjectMeta{Name: "rfs-test", Generation: 2},
+			Spec:       appsv1.StatefulSetSpec{Replicas: ptr.To[int32](3)},
+			Status: appsv1.StatefulSetStatus{
+				ObservedGeneration: 2, Replicas: 3, UpdatedReplicas: 3, ReadyReplicas: 3,
+				CurrentRevision: "a", UpdateRevision: "a",
+			},
+		}
+	}
+	tests := []struct {
+		name   string
+		change func(s *appsv1.StatefulSet)
+		want   string
+	}{
+		{name: "finished", change: func(*appsv1.StatefulSet) {}},
+		{name: "a generation not observed", change: func(s *appsv1.StatefulSet) { s.Status.ObservedGeneration = 1 }, want: "the StatefulSet controller did not observe generation 2 of StatefulSet rfs-test"},
+		{name: "a pod not ready", change: func(s *appsv1.StatefulSet) { s.Status.ReadyReplicas = 2 }, want: "StatefulSet rfs-test has 3 pods, 3 updated and 2 ready, of 3"},
+		{name: "a revision not rolled out", change: func(s *appsv1.StatefulSet) { s.Status.UpdateRevision = "b" }, want: "StatefulSet rfs-test has 3 pods, 3 updated and 3 ready, of 3"},
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			s := done()
+			test.change(s)
+			assert.Equal(t, test.want, sentinelStatefulSetRolloutReason(s))
+		})
+	}
+
+	rf := &redisfailoverv1.RedisFailover{}
+	rf.Spec.Sentinel.Replicas = 3
+	assert.Empty(t, sentinelMoveReason(rf, ptr.To[int32](3)))
+	assert.Equal(t, "1 of 3 Sentinels run in the new workload, the others still move", sentinelMoveReason(rf, ptr.To[int32](1)))
+}
+
+// TestSentinelWorkloadRollout checks that the rollout wait reads the workload
+// that sentinel.workload names.
+func TestSentinelWorkloadRollout(t *testing.T) {
+	sts := &appsv1.StatefulSet{
+		ObjectMeta: metav1.ObjectMeta{Name: "rfs-test", UID: "sts-uid", Generation: 1},
+		Spec:       appsv1.StatefulSetSpec{Replicas: ptr.To[int32](3)},
+		Status:     appsv1.StatefulSetStatus{ObservedGeneration: 1, Replicas: 3, UpdatedReplicas: 3, ReadyReplicas: 3},
+	}
+	moving := sts.DeepCopy()
+	moving.Spec.Replicas = ptr.To[int32](1)
+	moving.Status.Replicas, moving.Status.UpdatedReplicas, moving.Status.ReadyReplicas = 1, 1, 1
+	tests := []struct {
+		name       string
+		workload   redisfailoverv1.SentinelWorkload
+		sts        *appsv1.StatefulSet
+		err        error
+		wantReason string
+		wantErr    bool
+	}{
+		{name: "a finished StatefulSet", workload: redisfailoverv1.SentinelWorkloadStatefulSet, sts: sts},
+		{name: "Sentinels still move", workload: redisfailoverv1.SentinelWorkloadStatefulSet, sts: moving, wantReason: "1 of 3 Sentinels run in the new workload, the others still move"},
+		{name: "the StatefulSet read fails", workload: redisfailoverv1.SentinelWorkloadStatefulSet, err: errors.New("boom"), wantErr: true},
+		{name: "the Deployment read fails", err: errors.New("boom"), wantErr: true},
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			rf := &redisfailoverv1.RedisFailover{ObjectMeta: metav1.ObjectMeta{Name: "test", Namespace: "testns"}}
+			rf.Spec.Sentinel.Replicas = 3
+			rf.Spec.Sentinel.Workload = test.workload
+			mk := &mK8SService.Services{}
+			mk.On("GetStatefulSet", "testns", "rfs-test").Maybe().Return(test.sts, test.err)
+			mk.On("GetDeployment", "testns", "rfs-test").Maybe().Return(nil, test.err)
+			h := &RedisFailoverHandler{k8sservice: mk}
+
+			reason, uid, err := h.sentinelWorkloadRollout(rf)
+			if test.wantErr {
+				require.Error(t, err)
+				return
+			}
+			require.NoError(t, err)
+			assert.Equal(t, test.wantReason, reason)
+			assert.Equal(t, types.UID("sts-uid/1"), uid)
 		})
 	}
 }

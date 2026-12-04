@@ -484,7 +484,7 @@ func TestApplySentinelPassword(t *testing.T) {
 			rf.Spec.Sentinel.Enabled = new(test.sentinel)
 
 			ms := &mK8SService.Services{}
-			ms.On("GetDeploymentPods", namespace, rfservice.GetSentinelName(rf)).Return(sentinels, test.listErr)
+			ms.On("GetSentinelPods", namespace, rfservice.GetSentinelName(rf)).Return(sentinels, test.listErr)
 			mr := &mRedisService.Client{}
 			mr.On("SetSentinelAuthPass", "10.0.1.1", "new").Return(test.setErr)
 			mr.On("SetSentinelAuthPass", "10.0.1.2", "new").Return(nil)

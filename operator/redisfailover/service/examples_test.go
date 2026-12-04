@@ -66,12 +66,13 @@ func examplePodLabels(t *testing.T, name string) (labels.Set, labels.Set) {
 	ms.On("CreateOrUpdateStatefulSet", namespace, mock.Anything).Once().Run(func(args mock.Arguments) {
 		gotSS = args.Get(1).(*appsv1.StatefulSet)
 	}).Return(nil)
+	noSentinelWorkloads(ms)
 	ms.On("CreateOrUpdateDeployment", namespace, mock.Anything).Once().Run(func(args mock.Arguments) {
 		gotD = args.Get(1).(*appsv1.Deployment)
 	}).Return(nil)
 	client := rfservice.NewRedisFailoverKubeClient(ms, log.Dummy, metrics.Dummy)
 	require.NoError(t, client.EnsureRedisStatefulset(rf, nil, []metav1.OwnerReference{}))
-	require.NoError(t, client.EnsureSentinelDeployment(rf, nil, []metav1.OwnerReference{}))
+	require.NoError(t, client.EnsureSentinelWorkload(rf, nil, []metav1.OwnerReference{}))
 	return labels.Set(gotSS.Spec.Template.Labels), labels.Set(gotD.Spec.Template.Labels)
 }
 

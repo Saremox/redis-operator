@@ -2605,7 +2605,7 @@ func withRolledOutSentinels(mk *mK8SService.Services) *mK8SService.Services {
 		Status: appsv1.DeploymentStatus{Replicas: 3, UpdatedReplicas: 3, ReadyReplicas: 3, AvailableReplicas: 3},
 	}
 	mk.On("GetDeployment", mock.Anything, mock.Anything).Maybe().Return(deployment, nil)
-	mk.On("GetDeploymentPods", mock.Anything, mock.Anything).Maybe().Return(&corev1.PodList{}, nil)
+	mk.On("GetSentinelPods", mock.Anything, mock.Anything).Maybe().Return(&corev1.PodList{}, nil)
 	return mk
 }
 

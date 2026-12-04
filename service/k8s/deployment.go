@@ -6,10 +6,12 @@ import (
 
 	appsv1 "k8s.io/api/apps/v1"
 	corev1 "k8s.io/api/core/v1"
+	"k8s.io/apimachinery/pkg/api/errors"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/labels"
 	"k8s.io/client-go/kubernetes"
 
+	redisfailoverv1 "github.com/saremox/redis-operator/api/redisfailover/v1"
 	"github.com/saremox/redis-operator/log"
 	"github.com/saremox/redis-operator/metrics"
 	"github.com/saremox/redis-operator/operator/redisfailover/util"
@@ -19,6 +21,7 @@ import (
 type Deployment interface {
 	GetDeployment(namespace, name string) (*appsv1.Deployment, error)
 	GetDeploymentPods(namespace, name string) (*corev1.PodList, error)
+	GetSentinelPods(namespace, name string) (*corev1.PodList, error)
 	CreateOrUpdateDeployment(namespace string, deployment *appsv1.Deployment) error
 	DeleteDeployment(namespace string, name string) error
 }
@@ -77,9 +80,7 @@ func (d *DeploymentService) GetDeploymentPods(namespace, name string) (*corev1.P
 	}
 	owned := pods.Items[:0]
 	for _, pod := range pods.Items {
-		hash := pod.Labels[appsv1.DefaultDeploymentUniqueLabelKey]
-		controller := metav1.GetControllerOf(&pod)
-		if hash != "" && controller != nil && controller.APIVersion == appsv1.SchemeGroupVersion.String() && controller.Kind == "ReplicaSet" && controller.Name == deployment.Name+"-"+hash {
+		if ownedByDeployment(&pod, deployment) {
 			owned = append(owned, pod)
 		}
 	}
@@ -99,4 +100,86 @@ func (d *DeploymentService) CreateOrUpdateDeployment(namespace string, deploymen
 // foreground.
 func (d *DeploymentService) DeleteDeployment(namespace, name string) error {
 	return d.delete(namespace, name)
+}
+
+// ownedByDeployment reports whether a ReplicaSet of d controls pod. Other pods
+// can carry the selector labels, for example the pods of a StatefulSet with
+// the same name.
+func ownedByDeployment(pod *corev1.Pod, d *appsv1.Deployment) bool {
+	hash := pod.Labels[appsv1.DefaultDeploymentUniqueLabelKey]
+	controller := metav1.GetControllerOf(pod)
+	return hash != "" && controller != nil && controller.APIVersion == appsv1.SchemeGroupVersion.String() && controller.Kind == "ReplicaSet" && controller.Name == d.Name+"-"+hash
+}
+
+// GetSentinelPods returns the pods of the Deployment and of the StatefulSet
+// with the given name. During a change of sentinel.workload both workloads
+// run Sentinels, and each Sentinel counts. It returns a NotFound error only
+// when neither workload exists. It ignores a workload that is not a
+// RedisFailover's, so that the pods of another controller do not count as
+// Sentinels.
+func (d *DeploymentService) GetSentinelPods(namespace, name string) (*corev1.PodList, error) {
+	// One of the two workloads is absent outside a move, so a NotFound is no
+	// failed operation here.
+	deployment, err := d.kubeClient.AppsV1().Deployments(namespace).Get(context.TODO(), name, metav1.GetOptions{})
+	recordMetrics(namespace, "Deployment", name, "GET", ignoreNotFound(err), d.metrics)
+	if deployment, err = existing(deployment, err); err != nil {
+		return nil, fmt.Errorf("get deployment %s/%s: %w", namespace, name, err)
+	}
+	statefulSet, err := d.kubeClient.AppsV1().StatefulSets(namespace).Get(context.TODO(), name, metav1.GetOptions{})
+	recordMetrics(namespace, "StatefulSet", name, "GET", ignoreNotFound(err), d.metrics)
+	if statefulSet, err = existing(statefulSet, err); err != nil {
+		return nil, fmt.Errorf("get statefulset %s/%s: %w", namespace, name, err)
+	}
+	var selector *metav1.LabelSelector
+	switch {
+	case deployment != nil:
+		selector = deployment.Spec.Selector
+	case statefulSet != nil:
+		selector = statefulSet.Spec.Selector
+	default:
+		return nil, fmt.Errorf("get deployment %s/%s: %w", namespace, name, errors.NewNotFound(appsv1.Resource("deployments"), name))
+	}
+	pods, err := d.kubeClient.CoreV1().Pods(namespace).List(context.TODO(), metav1.ListOptions{LabelSelector: labels.Set(selector.MatchLabels).String()})
+	if err != nil {
+		return nil, fmt.Errorf("list the sentinel pods %s/%s: %w", namespace, name, err)
+	}
+	owned := pods.Items[:0]
+	for _, pod := range pods.Items {
+		if (deployment != nil && ownedByDeployment(&pod, deployment)) || (statefulSet != nil && ownedByStatefulSet(&pod, statefulSet)) {
+			owned = append(owned, pod)
+		}
+	}
+	pods.Items = owned
+	setPodIPs(metrics.KIND_SENTINEL, pods.Items, d.metrics)
+	return pods, nil
+}
+
+// existing returns nil and no error for a NotFound error, so that a missing
+// workload is not an error. It also returns nil for a workload of another
+// controller. Without a controller, the operator adopts the workload.
+func existing[T any, P interface {
+	*T
+	metav1.Object
+}](obj P, err error) (P, error) {
+	if errors.IsNotFound(err) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	if c := metav1.GetControllerOf(obj); c != nil && c.Kind != redisfailoverv1.RFKind {
+		return nil, nil
+	}
+	return obj, nil
+}
+
+func ignoreNotFound(err error) error {
+	if errors.IsNotFound(err) {
+		return nil
+	}
+	return err
+}
+
+func ownedByStatefulSet(pod *corev1.Pod, s *appsv1.StatefulSet) bool {
+	return metav1.IsControlledBy(pod, s) && hasOrdinalName(pod.Name, s.Name)
 }

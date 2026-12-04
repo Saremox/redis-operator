@@ -124,7 +124,7 @@ func newPendingPodPasswordHandler(password, running *string) (*RedisFailoverHand
 		return &corev1.Secret{Data: map[string][]byte{"password": []byte(*password)}}, nil
 	})
 	ms.On("GetStatefulSetPods", "testns", rfservice.GetRedisName(rf)).Return(pods, nil)
-	ms.On("GetDeploymentPods", "testns", rfservice.GetSentinelName(rf)).Return(&corev1.PodList{}, nil)
+	ms.On("GetSentinelPods", "testns", rfservice.GetSentinelName(rf)).Return(&corev1.PodList{}, nil)
 	mockAppliedSecret(ms)
 
 	wrongpass := errors.New("WRONGPASS invalid username-password pair or user is disabled.")

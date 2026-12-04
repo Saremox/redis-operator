@@ -52,7 +52,7 @@ func (r *RedisFailoverHandler) Ensure(rf *redisfailoverv1.RedisFailover, labels 
 	}
 
 	if sentinelsAllowed {
-		if err := r.rfService.EnsureSentinelDeployment(rf, labels, or); err != nil {
+		if err := r.rfService.EnsureSentinelWorkload(rf, labels, or); err != nil {
 			return err
 		}
 	}

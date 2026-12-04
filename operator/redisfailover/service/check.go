@@ -88,7 +88,7 @@ func (r *RedisFailoverChecker) GetRedisesIPs(rf *redisfailoverv1.RedisFailover) 
 // GetSentinelsIPs returns the IPs of the Sentinel nodes.
 func (r *RedisFailoverChecker) GetSentinelsIPs(rf *redisfailoverv1.RedisFailover) ([]string, error) {
 	sentinels := []string{}
-	rps, err := r.k8sService.GetDeploymentPods(rf.Namespace, GetSentinelName(rf))
+	rps, err := r.k8sService.GetSentinelPods(rf.Namespace, GetSentinelName(rf))
 	if err != nil {
 		return nil, err
 	}
@@ -206,7 +206,7 @@ func (r *RedisFailoverChecker) IsAnyRedisRunning(rFailover *redisfailoverv1.Redi
 
 // IsSentinelRunning returns true if all the pods are Running.
 func (r *RedisFailoverChecker) IsSentinelRunning(rFailover *redisfailoverv1.RedisFailover) bool {
-	dp, err := r.k8sService.GetDeploymentPods(rFailover.Namespace, GetSentinelName(rFailover))
+	dp, err := r.k8sService.GetSentinelPods(rFailover.Namespace, GetSentinelName(rFailover))
 	return err == nil && len(dp.Items) > int(rFailover.Spec.Sentinel.Replicas-1) && AreAllRunning(dp, int(rFailover.Spec.Sentinel.Replicas))
 }
 
@@ -214,7 +214,7 @@ func (r *RedisFailoverChecker) IsSentinelRunning(rFailover *redisfailoverv1.Redi
 // sentinel pods are Running, so the operator can reconfigure the surviving
 // sentinels even while a minority are stuck Pending.
 func (r *RedisFailoverChecker) IsSentinelRunningQuorum(rFailover *redisfailoverv1.RedisFailover) bool {
-	dp, err := r.k8sService.GetDeploymentPods(rFailover.Namespace, GetSentinelName(rFailover))
+	dp, err := r.k8sService.GetSentinelPods(rFailover.Namespace, GetSentinelName(rFailover))
 	return err == nil && AreQuorumRunning(dp, int(rFailover.Spec.Sentinel.Replicas))
 }
 

@@ -31,6 +31,12 @@ func (r *RedisFailover) SentinelsAllowed() bool {
 	return !bootstrapping || (bootstrapping && r.Spec.BootstrapNode.AllowSentinels)
 }
 
+// SentinelStatefulSet reports whether sentinel.workload asks for a
+// StatefulSet. Without a value, the Sentinels run in a Deployment.
+func (r *RedisFailover) SentinelStatefulSet() bool {
+	return r.Spec.Sentinel.Workload == SentinelWorkloadStatefulSet
+}
+
 // OperatorManagedFailover reports whether the operator does the failover in
 // place of Sentinel. This is the case when sentinel.enabled is false or not set.
 func (r *RedisFailover) OperatorManagedFailover() bool {

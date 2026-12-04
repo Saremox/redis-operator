@@ -17,7 +17,7 @@ import (
 type RedisFailoverClient interface {
 	EnsureSentinelService(rFailover *redisfailoverv1.RedisFailover, labels map[string]string, ownerRefs []metav1.OwnerReference) error
 	EnsureSentinelConfigMap(rFailover *redisfailoverv1.RedisFailover, labels map[string]string, ownerRefs []metav1.OwnerReference) error
-	EnsureSentinelDeployment(rFailover *redisfailoverv1.RedisFailover, labels map[string]string, ownerRefs []metav1.OwnerReference) error
+	EnsureSentinelWorkload(rFailover *redisfailoverv1.RedisFailover, labels map[string]string, ownerRefs []metav1.OwnerReference) error
 	EnsureRedisStatefulset(rFailover *redisfailoverv1.RedisFailover, labels map[string]string, ownerRefs []metav1.OwnerReference) error
 	EnsureRedisService(rFailover *redisfailoverv1.RedisFailover, labels map[string]string, ownerRefs []metav1.OwnerReference) error
 	EnsureRedisMasterService(rFailover *redisfailoverv1.RedisFailover, labels map[string]string, ownerRefs []metav1.OwnerReference) error
@@ -83,8 +83,10 @@ func (r *RedisFailoverKubeClient) EnsureSentinelConfigMap(rf *redisfailoverv1.Re
 	return err
 }
 
-// EnsureSentinelDeployment makes sure the sentinel deployment exists in the desired state.
-func (r *RedisFailoverKubeClient) EnsureSentinelDeployment(rf *redisfailoverv1.RedisFailover, labels map[string]string, ownerRefs []metav1.OwnerReference) error {
+// EnsureSentinelWorkload makes sure the Sentinel Deployment or StatefulSet
+// exists in the desired state, with its PodDisruptionBudget and its
+// ServiceAccount.
+func (r *RedisFailoverKubeClient) EnsureSentinelWorkload(rf *redisfailoverv1.RedisFailover, labels map[string]string, ownerRefs []metav1.OwnerReference) error {
 	if !rf.Spec.Sentinel.DisablePodDisruptionBudget {
 		// A drain must leave a quorum of Sentinels, or no failover can start.
 		minAvailable := pdbMinAvailable(rf.Spec.Sentinel.PodDisruptionBudgetMinAvailable, rf.Spec.Sentinel.Replicas, getQuorum(rf))
@@ -103,11 +105,7 @@ func (r *RedisFailoverKubeClient) EnsureSentinelDeployment(rf *redisfailoverv1.R
 		}
 	}
 
-	d := generateSentinelDeployment(rf, labels, ownerRefs)
-	err := r.K8SService.CreateOrUpdateDeployment(rf.Namespace, d)
-
-	r.setEnsureOperationMetrics(d.Namespace, d.Name, "Deployment", rf.Name, err)
-	if err != nil {
+	if err := r.ensureSentinelWorkload(rf, labels, ownerRefs); err != nil {
 		return err
 	}
 	return r.deleteUnusedSentinelServiceAccount(rf)
@@ -125,7 +123,7 @@ func (r *RedisFailoverKubeClient) deleteUnusedSentinelServiceAccount(rf *redisfa
 	if err != nil || !metav1.IsControlledBy(sa, rf) {
 		return r.cleanupError(rf, "ServiceAccount", name, err)
 	}
-	pods, err := r.K8SService.GetDeploymentPods(rf.Namespace, GetSentinelName(rf))
+	pods, err := r.K8SService.GetSentinelPods(rf.Namespace, GetSentinelName(rf))
 	if err != nil {
 		return r.cleanupError(rf, "ServiceAccount", name, err)
 	}
@@ -229,6 +227,17 @@ func (r *RedisFailoverKubeClient) EnsureNotPresentSentinelResources(rf *redisfai
 		}
 	}
 
+	// Delete Sentinel StatefulSet and its headless Service
+	if sts, err := r.K8SService.GetStatefulSet(namespace, name); err == nil && metav1.IsControlledBy(sts, rf) {
+		r.logger.WithField("redisfailover", rf.Name).WithField("namespace", namespace).WithField("name", name).Info("Deleting Sentinel StatefulSet")
+		if err := r.K8SService.DeleteStatefulSet(namespace, name); err != nil {
+			return err
+		}
+	}
+	if err := r.deleteSentinelHeadlessService(rf); err != nil {
+		return err
+	}
+
 	// Delete Sentinel Service
 	if svc, err := r.K8SService.GetService(namespace, name); err == nil && metav1.IsControlledBy(svc, rf) {
 		r.logger.WithField("redisfailover", rf.Name).WithField("namespace", namespace).WithField("name", name).Info("Deleting Sentinel Service")
@@ -255,7 +264,7 @@ func (r *RedisFailoverKubeClient) EnsureNotPresentSentinelResources(rf *redisfai
 	}
 
 	// Delete the auto-provisioned Sentinel ServiceAccount, mirroring the same
-	// guard EnsureSentinelDeployment uses when creating it: a user-supplied
+	// guard EnsureSentinelWorkload uses when creating it: a user-supplied
 	// ServiceAccountName is theirs to manage, not ours to delete.
 	if rf.Spec.Sentinel.ServiceAccountName == "" {
 		saName := GetSentinelServiceAccountName(rf)

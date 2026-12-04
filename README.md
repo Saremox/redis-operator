@@ -86,7 +86,8 @@ For each RedisFailover, the operator creates these resources in Kubernetes:
 - `rfr-readiness-<NAME>`: Redis readiness script configmap
 - `rfr-<NAME>`: Redis PodDisruptionBudget (if `redis.disablePodDisruptionBudget` is not `true`)
 - `rfs-<NAME>`: Sentinel configmap (if Sentinels run, see below)
-- `rfs-<NAME>`: Sentinel deployment (if Sentinels run, see below)
+- `rfs-<NAME>`: Sentinel deployment, or Sentinel statefulset with `sentinel.workload: StatefulSet` (if Sentinels run, see below)
+- `rfs-h-<NAME>`: Sentinel headless service, which gives each Sentinel pod a DNS name (with `sentinel.workload: StatefulSet`)
 - `rfs-<NAME>`: Sentinel service (if Sentinels run, see below)
 - `rfs-<NAME>`: Sentinel PodDisruptionBudget (if Sentinels run and `sentinel.disablePodDisruptionBudget` is not `true`)
 - `rfs-sa-<NAME>`: Sentinel service account (if Sentinels run and `sentinel.serviceAccountName` is not set)

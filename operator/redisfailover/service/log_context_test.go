@@ -264,7 +264,7 @@ func TestCheckSentinelQuorumLeavesTheLogToTheCaller(t *testing.T) {
 			rf := generateRF()
 			rf.Spec.Sentinel.Replicas = test.replicas
 			ms := &mK8SService.Services{}
-			ms.On("GetDeploymentPods", namespace, rfservice.GetSentinelName(rf)).Once().Return(sentinels, nil)
+			ms.On("GetSentinelPods", namespace, rfservice.GetSentinelName(rf)).Once().Return(sentinels, nil)
 			mr := &mRedisService.Client{}
 			mr.On("SentinelCheckQuorum", mock.Anything).Return(test.ckquorum)
 			logger, logs := newRecordingLogger()
@@ -600,7 +600,7 @@ func TestCheckSentinelsCannotFailoverLogContext(t *testing.T) {
 			rf.Spec.Sentinel.Replicas = max(test.sentinels, 1)
 			ms := &mK8SService.Services{}
 			ms.On("GetStatefulSetPods", namespace, rfservice.GetRedisName(rf)).Once().Return(&corev1.PodList{Items: []corev1.Pod{readyPod("rfr-0", "10.0.0.1")}}, nil)
-			ms.On("GetDeploymentPods", namespace, rfservice.GetSentinelName(rf)).Once().Return(sentinel, nil)
+			ms.On("GetSentinelPods", namespace, rfservice.GetSentinelName(rf)).Once().Return(sentinel, nil)
 			mr := &mRedisService.Client{}
 			mr.On("GetSentinelMonitor", "1.1.1.1").Maybe().Return(test.monitor, "6379", test.monErr)
 			mr.On("SentinelMasterDown", "1.1.1.1").Maybe().Return(test.down, test.downErr)
@@ -669,6 +669,7 @@ func TestEnsureNotPresentSentinelResourcesLogContext(t *testing.T) {
 	resName := rfservice.GetSentinelName(rf)
 	saName := rfservice.GetSentinelServiceAccountName(rf)
 	ms := &mK8SService.Services{}
+	noSentinelStatefulSet(ms)
 	ms.On("GetDeployment", namespace, resName).Once().Return(&appsv1.Deployment{ObjectMeta: ownedMeta()}, nil)
 	ms.On("DeleteDeployment", namespace, resName).Once().Return(nil)
 	ms.On("GetService", namespace, resName).Once().Return(&corev1.Service{ObjectMeta: ownedMeta()}, nil)

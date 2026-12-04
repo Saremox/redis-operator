@@ -30,6 +30,28 @@ For the Sentinel pods, it defaults to the Sentinel quorum, `replicas/2+1`, so th
 For both components, it is `1` when the `replicas` of that component is `2` or less.
 To change it, set `redis.podDisruptionBudgetMinAvailable` or `sentinel.podDisruptionBudgetMinAvailable` to an integer or to a percentage string such as `"60%"`.
 
+## Sentinel workload
+
+By default, the Sentinel pods run in the `Deployment` `rfs-<NAME>`. With `sentinel.workload: StatefulSet`, they run in the `StatefulSet` `rfs-<NAME>`. The headless Service `rfs-h-<NAME>` then gives each Sentinel pod the DNS name `<pod>.rfs-h-<NAME>.<namespace>.svc`. A `Deployment` gives a pod no stable name.
+
+```yaml
+spec:
+  sentinel:
+    workload: StatefulSet
+```
+
+A change of `sentinel.workload` moves one Sentinel in each reconcile. The old workload loses one pod, and the new workload gets one pod. The number of Sentinels stays at `sentinel.replicas`, so the quorum does not change. The next move starts only when each Sentinel pod is ready and each workload has the pods of its spec. The default readiness probe passes only when the Sentinel monitors a master and `SENTINEL CKQUORUM` succeeds. A `sentinel.customReadinessProbe` that does not check this makes the moves faster than the operator can configure the new Sentinels.
+
+A move also waits while a Redis pod terminates, because the shutdown script of the master asks the Sentinels for a failover.
+
+A move stops one Sentinel before the operator configures its replacement. With `sentinel.replicas: 3` or more, the other Sentinels keep the quorum. With 2, no failover is possible until the new Sentinel is ready. With 1, no Sentinel runs for that time.
+
+The old workload keeps its pod template until the move ends. When the same edit changes other Sentinel fields, for example `sentinel.image`, only the new workload gets them. The old Sentinels do not restart during the move.
+
+The operator deletes the old workload when it has no pods. To go back, set `sentinel.workload: Deployment`. The operator then moves the Sentinels back in the same way. Change one RedisFailover at a time, and check that its state is `Healthy` before the next one.
+
+`sentinel.strategy` applies only to a `Deployment`. The `StatefulSet` replaces one Sentinel pod at a time, and waits until the new pod is ready.
+
 ## Persistence
 
 By default, Redis uses an `emptyDir` volume, so the data is lost when the pod is deleted.
