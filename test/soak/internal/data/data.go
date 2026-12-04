@@ -396,8 +396,8 @@ func (d *Data) deleteMatching(ctx context.Context, patterns ...string) bool {
 	for _, p := range patterns {
 		iter := d.client.Scan(ctx, 0, p, 1000).Iterator()
 		var keys []string
-		for iter.Next(ctx) {
-			keys = append(keys, iter.Val())
+		for key := range iter.Vals(ctx) {
+			keys = append(keys, key)
 		}
 		if err := iter.Err(); err != nil {
 			d.log.Warn("deleting old keys", "pattern", p, "error", err.Error())
