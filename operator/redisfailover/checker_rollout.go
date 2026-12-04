@@ -205,6 +205,18 @@ func (r *RedisFailoverHandler) replaceStaleMaster(rf *redisfailoverv1.RedisFailo
 	if recreate, err := r.resizeInPlace(rf, master, ssUR); err != nil || !recreate {
 		return nil, err
 	}
+	// The hold applies only to a recreate, because an in-place resize needs
+	// no handover. A held master is no wait of the rollout, so it gives no
+	// stall message.
+	if rf.Annotations[holdMasterRolloutAnnotation] == "true" {
+		msg := fmt.Sprintf("the %s annotation holds master pod %s on revision %s", holdMasterRolloutAnnotation, master, masterRevision)
+		r.logger.WithField("namespace", rf.Namespace).WithField("name", rf.Name).WithField("pod", master).Infof("%s", msg)
+		if rf.Status.Message != "" {
+			msg = rf.Status.Message + "; " + msg
+		}
+		rf.Status.Message = msg
+		return nil, nil
+	}
 	wait, err := r.sentinelRolloutWait(rf)
 	if err != nil || (wait != nil && !wait.passed) {
 		return wait, err
