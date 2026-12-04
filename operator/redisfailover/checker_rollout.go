@@ -280,8 +280,9 @@ const (
 	sentinelRolloutRecheck = 5 * time.Second
 )
 
-// sentinelRolloutWait returns a wait until the Sentinel Deployment has
-// finished its rollout and no Sentinel pod is terminating, or nil.
+// sentinelRolloutWait returns a wait until the Sentinel workload has finished
+// its rollout, no Sentinel still moves, and no Sentinel pod is terminating,
+// or nil.
 //
 // The preStop hook of the master sends SENTINEL FAILOVER through the Sentinel
 // Service. When the Sentinel that accepts it stops, no other Sentinel knows

@@ -115,14 +115,16 @@ func ownedByDeployment(pod *corev1.Pod, d *appsv1.Deployment) bool {
 // run Sentinels, and each Sentinel counts. It returns a NotFound error only
 // when neither workload exists.
 func (d *DeploymentService) GetSentinelPods(namespace, name string) (*corev1.PodList, error) {
+	// One of the two workloads is absent outside a move, so a NotFound is no
+	// failed operation here.
 	deployment, err := d.kubeClient.AppsV1().Deployments(namespace).Get(context.TODO(), name, metav1.GetOptions{})
-	recordMetrics(namespace, "Deployment", name, "GET", err, d.metrics)
+	recordMetrics(namespace, "Deployment", name, "GET", ignoreNotFound(err), d.metrics)
 	deploymentErr := err
 	if deployment, err = existing(deployment, err); err != nil {
 		return nil, fmt.Errorf("get deployment %s/%s: %w", namespace, name, err)
 	}
 	statefulSet, err := d.kubeClient.AppsV1().StatefulSets(namespace).Get(context.TODO(), name, metav1.GetOptions{})
-	recordMetrics(namespace, "StatefulSet", name, "GET", err, d.metrics)
+	recordMetrics(namespace, "StatefulSet", name, "GET", ignoreNotFound(err), d.metrics)
 	if statefulSet, err = existing(statefulSet, err); err != nil {
 		return nil, fmt.Errorf("get statefulset %s/%s: %w", namespace, name, err)
 	}
@@ -157,6 +159,13 @@ func existing[T any](obj *T, err error) (*T, error) {
 		return nil, nil
 	}
 	return obj, err
+}
+
+func ignoreNotFound(err error) error {
+	if errors.IsNotFound(err) {
+		return nil
+	}
+	return err
 }
 
 func ownedByStatefulSet(pod *corev1.Pod, s *appsv1.StatefulSet) bool {

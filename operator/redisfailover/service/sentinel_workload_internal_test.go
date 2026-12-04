@@ -85,6 +85,7 @@ func TestSentinelsSettled(t *testing.T) {
 		{name: "a pod is missing", w: sentinelWorkloads{deployment(2, 2), statefulSet(1, 1)}, pods: three[:2]},
 		{name: "the Deployment status is behind", w: sentinelWorkloads{deployment(2, 3), statefulSet(1, 1)}, pods: three},
 		{name: "the StatefulSet status is behind", w: sentinelWorkloads{deployment(2, 2), statefulSet(1, 0)}, pods: three},
+		{name: "a generation is not observed", w: sentinelWorkloads{func() *appsv1.Deployment { d := deployment(2, 2); d.Generation = 2; return d }(), statefulSet(1, 1)}, pods: three},
 	}
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
@@ -105,6 +106,10 @@ func TestEnsureSentinelWorkloadMovesOneSentinel(t *testing.T) {
 		deployment  *int32 // replicas of a stored Deployment
 		statefulSet *int32 // replicas of a stored StatefulSet
 		settled     bool
+		// redisTerminates is true while a Redis pod terminates.
+		redisTerminates bool
+		// ownerless stores a Deployment without a controller.
+		ownerless bool
 		// wantDeployment and wantStatefulSet are the written replicas. -1
 		// means no write, -2 means a delete.
 		wantDeployment, wantStatefulSet int32
@@ -112,6 +117,8 @@ func TestEnsureSentinelWorkloadMovesOneSentinel(t *testing.T) {
 		{name: "a new StatefulSet", workload: redisfailoverv1.SentinelWorkloadStatefulSet, wantDeployment: -1, wantStatefulSet: 3},
 		{name: "a new Deployment", wantDeployment: 3, wantStatefulSet: -1},
 		{name: "the first move", workload: redisfailoverv1.SentinelWorkloadStatefulSet, deployment: ptr.To[int32](3), settled: true, wantDeployment: 2, wantStatefulSet: 1},
+		{name: "no move while a Redis pod terminates", workload: redisfailoverv1.SentinelWorkloadStatefulSet, deployment: ptr.To[int32](3), settled: true, redisTerminates: true, wantDeployment: 3, wantStatefulSet: 0},
+		{name: "an ownerless Deployment moves too", workload: redisfailoverv1.SentinelWorkloadStatefulSet, deployment: ptr.To[int32](3), settled: true, ownerless: true, wantDeployment: 2, wantStatefulSet: 1},
 		{name: "no move before the Sentinels settle", workload: redisfailoverv1.SentinelWorkloadStatefulSet, deployment: ptr.To[int32](2), statefulSet: ptr.To[int32](1), wantDeployment: 2, wantStatefulSet: 1},
 		{name: "the next move", workload: redisfailoverv1.SentinelWorkloadStatefulSet, deployment: ptr.To[int32](2), statefulSet: ptr.To[int32](1), settled: true, wantDeployment: 1, wantStatefulSet: 2},
 		{name: "the empty Deployment goes", workload: redisfailoverv1.SentinelWorkloadStatefulSet, deployment: ptr.To[int32](0), statefulSet: ptr.To[int32](3), settled: true, wantDeployment: -2, wantStatefulSet: 3},
@@ -129,7 +136,11 @@ func TestEnsureSentinelWorkloadMovesOneSentinel(t *testing.T) {
 			var pods []corev1.Pod
 			if test.deployment != nil {
 				n := *test.deployment
-				ms.On("GetDeployment", rf.Namespace, meta.Name).Return(&appsv1.Deployment{ObjectMeta: meta, Spec: appsv1.DeploymentSpec{Replicas: &n}, Status: appsv1.DeploymentStatus{Replicas: n, ReadyReplicas: n}}, nil)
+				dMeta := meta
+				if test.ownerless {
+					dMeta.OwnerReferences = nil
+				}
+				ms.On("GetDeployment", rf.Namespace, meta.Name).Return(&appsv1.Deployment{ObjectMeta: dMeta, Spec: appsv1.DeploymentSpec{Replicas: &n}, Status: appsv1.DeploymentStatus{Replicas: n, ReadyReplicas: n}}, nil)
 				for range n {
 					pods = append(pods, readyPod("d"))
 				}
@@ -148,6 +159,11 @@ func TestEnsureSentinelWorkloadMovesOneSentinel(t *testing.T) {
 			if !test.settled && len(pods) > 0 {
 				pods[0].Status.Conditions[0].Status = corev1.ConditionFalse
 			}
+			redisPod := corev1.Pod{}
+			if test.redisTerminates {
+				redisPod.DeletionTimestamp = &metav1.Time{}
+			}
+			ms.On("GetStatefulSetPods", rf.Namespace, GetRedisName(rf)).Maybe().Return(&corev1.PodList{Items: []corev1.Pod{redisPod}}, nil)
 			ms.On("GetSentinelPods", rf.Namespace, meta.Name).Maybe().Return(&corev1.PodList{Items: pods}, nil)
 			ms.On("CreateOrUpdateService", rf.Namespace, mock.Anything).Maybe().Return(nil)
 			ms.On("GetService", rf.Namespace, GetSentinelHeadlessName(rf)).Maybe().Return(&corev1.Service{ObjectMeta: metav1.ObjectMeta{OwnerReferences: owners}}, nil)

@@ -42,6 +42,10 @@ spec:
 
 A change of `sentinel.workload` moves one Sentinel in each reconcile. The old workload loses one pod, and the new workload gets one pod. The number of Sentinels stays at `sentinel.replicas`, so the quorum does not change. The next move starts only when each Sentinel pod is ready and each workload has the pods of its spec. The default readiness probe passes only when the Sentinel monitors a master and `SENTINEL CKQUORUM` succeeds. A `sentinel.customReadinessProbe` that does not check this makes the moves faster than the operator can configure the new Sentinels.
 
+A move also waits while a Redis pod terminates, because the shutdown script of the master asks the Sentinels for a failover.
+
+A move stops one Sentinel before the operator configures its replacement. With `sentinel.replicas: 3` or more, the other Sentinels keep the quorum. With 2, no failover is possible until the new Sentinel is ready. With 1, no Sentinel runs for that time.
+
 The operator deletes the old workload when it has no pods. To go back, set `sentinel.workload: Deployment`. The operator then moves the Sentinels back in the same way. Change one RedisFailover at a time, and check that its state is `Healthy` before the next one.
 
 `sentinel.strategy` applies only to a `Deployment`. The `StatefulSet` replaces one Sentinel pod at a time, and waits until the new pod is ready.

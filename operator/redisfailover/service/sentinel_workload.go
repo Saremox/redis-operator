@@ -68,9 +68,10 @@ func generateSentinelHeadlessService(rf *redisfailoverv1.RedisFailover, labels m
 	}
 }
 
-// sentinelWorkloads holds the Sentinel Deployment and StatefulSet that this
-// RedisFailover controls. A workload that does not exist, or that another
-// owner controls, is nil.
+// sentinelWorkloads holds the Sentinel Deployment and StatefulSet of this
+// RedisFailover. A workload that does not exist, or that another owner
+// controls, is nil. A workload without a controller counts, because
+// CreateOrUpdate takes it over as for the other objects.
 type sentinelWorkloads struct {
 	deployment  *appsv1.Deployment
 	statefulSet *appsv1.StatefulSet
@@ -81,19 +82,24 @@ func (r *RedisFailoverKubeClient) getSentinelWorkloads(rf *redisfailoverv1.Redis
 	name := GetSentinelName(rf)
 	d, err := r.K8SService.GetDeployment(rf.Namespace, name)
 	switch {
-	case err == nil && metav1.IsControlledBy(d, rf):
+	case err == nil && notControlledByOther(d, rf):
 		w.deployment = d
 	case err != nil && !apierrors.IsNotFound(err):
 		return w, err
 	}
 	s, err := r.K8SService.GetStatefulSet(rf.Namespace, name)
 	switch {
-	case err == nil && metav1.IsControlledBy(s, rf):
+	case err == nil && notControlledByOther(s, rf):
 		w.statefulSet = s
 	case err != nil && !apierrors.IsNotFound(err):
 		return w, err
 	}
 	return w, nil
+}
+
+func notControlledByOther(obj metav1.Object, rf *redisfailoverv1.RedisFailover) bool {
+	c := metav1.GetControllerOf(obj)
+	return c == nil || c.UID == rf.UID
 }
 
 // sentinelReplicas returns the replicas of the old workload, the one that
@@ -116,8 +122,9 @@ func sentinelReplicas(want int32, old *int32, settled bool) (oldReplicas, newRep
 // sentinelsSettled reports whether each Sentinel workload has the pods of its
 // spec and each Sentinel pod is ready. The default readiness probe passes
 // only when the Sentinel monitors a master and SENTINEL CKQUORUM succeeds.
-// The next Sentinel moves only then, so the operator configures each new
-// Sentinel and forgets each old one before the next move.
+// The next Sentinel moves only then, so the operator has configured each new
+// Sentinel. The other Sentinels can still count a moved Sentinel. That keeps
+// a majority, because each new Sentinel knows only the Sentinels that run.
 func sentinelsSettled(w sentinelWorkloads, pods []corev1.Pod, want int32) bool {
 	if d := w.deployment; d != nil {
 		n := ptr.Deref(d.Spec.Replicas, 1)
@@ -168,6 +175,12 @@ func (r *RedisFailoverKubeClient) ensureSentinelWorkload(rf *redisfailoverv1.Red
 			return err
 		}
 		settled = sentinelsSettled(w, pods.Items, want)
+		if settled {
+			settled, err = r.noRedisPodTerminates(rf)
+			if err != nil {
+				return err
+			}
+		}
 	}
 	oldReplicas, newReplicas := sentinelReplicas(want, old, settled)
 	logger := r.logger.WithField("redisfailover", rf.Name).WithField("namespace", rf.Namespace)
@@ -196,6 +209,22 @@ func (r *RedisFailoverKubeClient) ensureSentinelWorkload(rf *redisfailoverv1.Red
 	err = r.K8SService.CreateOrUpdateDeployment(rf.Namespace, d)
 	r.setEnsureOperationMetrics(d.Namespace, d.Name, "Deployment", rf.Name, err)
 	return err
+}
+
+// noRedisPodTerminates reports whether no Redis pod terminates. The preStop
+// hook of the master sends SENTINEL FAILOVER, and the Sentinel that accepts
+// it must not stop before the other Sentinels know the new master.
+func (r *RedisFailoverKubeClient) noRedisPodTerminates(rf *redisfailoverv1.RedisFailover) (bool, error) {
+	pods, err := r.K8SService.GetStatefulSetPods(rf.Namespace, GetRedisName(rf))
+	if err != nil {
+		return false, err
+	}
+	for i := range pods.Items {
+		if pods.Items[i].DeletionTimestamp != nil {
+			return false, nil
+		}
+	}
+	return true, nil
 }
 
 // ensureOldSentinelDeployment scales the old Sentinel Deployment to replicas,
