@@ -318,7 +318,10 @@ func (r *RedisFailoverHealer) isUnlabelledMaster(pod v1.Pod, port, password stri
 }
 
 // SetExternalMasterOnAll makes each Redis pod a replica of a master outside
-// the RedisFailover, the bootstrap node.
+// the RedisFailover, the bootstrap node, and gives it the slave label. Without
+// the label, a pod that was master before the bootstrap stays behind the master
+// Service, which then sends writes to a read-only replica. A failed pod does
+// not stop the others; the reconcile reports the joined errors.
 func (r *RedisFailoverHealer) SetExternalMasterOnAll(masterIP, masterPort string, rf *redisfailoverv1.RedisFailover) error {
 	ssp, err := r.k8sService.GetStatefulSetPods(rf.Namespace, GetRedisName(rf))
 	if err != nil {
@@ -334,14 +337,18 @@ func (r *RedisFailoverHealer) SetExternalMasterOnAll(masterIP, masterPort string
 	// external bootstrap master can be configured on a different port than
 	// this RedisFailover's own Redis pods.
 	port := getRedisPort(rf.Spec.Redis.Port)
+	var errs []error
 	for _, pod := range ssp.Items {
 		r.logger.WithField("redisfailover", rf.Name).WithField("namespace", rf.Namespace).Infof("Making pod %s slave of %s:%s", pod.Name, masterIP, masterPort)
 		if err := r.redisClient.MakeSlaveOfWithPort(pod.Status.PodIP, port, masterIP, masterPort, password); err != nil {
-			return err
+			errs = append(errs, fmt.Errorf("make pod %s a replica of %s:%s: %w", pod.Name, masterIP, masterPort, err))
+			continue
 		}
-
+		if err := r.setSlaveLabelIfNecessary(rf, pod, port, password); err != nil {
+			errs = append(errs, fmt.Errorf("set the slave label on pod %s: %w", pod.Name, err))
+		}
 	}
-	return nil
+	return errors.Join(errs...)
 }
 
 // NewSentinelMonitor changes the master that Sentinel has to monitor.

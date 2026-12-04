@@ -253,9 +253,9 @@ func TestSetMasterOnAllDisconnectsAMasterWithoutTheMasterLabel(t *testing.T) {
 	}
 }
 
-// Bootstrap mode re-issues SLAVEOF on every reconcile; that must not disconnect anyone.
-func TestSetExternalMasterOnAllNeverDisconnectsClients(t *testing.T) {
-	assert := assert.New(t)
+// Bootstrap mode re-issues SLAVEOF on every reconcile. Only the first one,
+// which removes the master label, disconnects the clients.
+func TestSetExternalMasterOnAllDisconnectsOnce(t *testing.T) {
 	rf := generateRF()
 	pods := &corev1.PodList{Items: []corev1.Pod{
 		podWithRole("pod-0", "0.0.0.0", masterRoleLabel),
@@ -264,6 +264,8 @@ func TestSetExternalMasterOnAllNeverDisconnectsClients(t *testing.T) {
 
 	ms := &mK8SService.Services{}
 	ms.On("GetStatefulSetPods", namespace, rfservice.GetRedisName(rf)).Return(pods, nil)
+	ms.On("UpdatePodLabels", namespace, "pod-0", slaveRoleLabel).Once().Return(nil).
+		Run(func(mock.Arguments) { pods.Items[0].Labels = slaveRoleLabel })
 	mr := &mRedisService.Client{}
 	mr.On("MakeSlaveOfWithPort", mock.Anything, "0", "5.5.5.5", "6379", "").Return(nil)
 	var disconnects []string
@@ -275,8 +277,8 @@ func TestSetExternalMasterOnAllNeverDisconnectsClients(t *testing.T) {
 	}
 
 	mr.AssertNumberOfCalls(t, "MakeSlaveOfWithPort", 6)
-	assert.Empty(disconnects)
-	ms.AssertNotCalled(t, "UpdatePodLabels", mock.Anything, mock.Anything, mock.Anything)
+	assert.Equal(t, []string{"disconnect pod-0"}, disconnects)
+	ms.AssertExpectations(t)
 }
 
 func masterEndpointSlice(rf *redisfailoverv1.RedisFailover, ips ...string) *discoveryv1.EndpointSlice {
