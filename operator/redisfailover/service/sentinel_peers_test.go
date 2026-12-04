@@ -55,7 +55,7 @@ func TestGetUnknownSentinelAddrs(t *testing.T) {
 		peersPod("10.0.0.3", corev1.PodPending, false),
 	}}
 	ms := &mK8SService.Services{}
-	ms.On("GetDeploymentPods", namespace, rfservice.GetSentinelName(rf)).Once().Return(sentinels, nil)
+	ms.On("GetSentinelPods", namespace, rfservice.GetSentinelName(rf)).Once().Return(sentinels, nil)
 	ms.On("GetStatefulSetPods", namespace, rfservice.GetRedisName(rf)).Once().Return(redises, nil)
 	mr := &mRedisService.Client{}
 	mr.On("GetSentinelPeers", "10.0.1.1").Once().Return(redis.SentinelPeers{Master: "10.0.0.3", Peers: peerEntries("10.0.1.2", "10.0.1.3", "10.0.9.9")}, nil)
@@ -91,7 +91,7 @@ func TestGetUnknownSentinelAddrs(t *testing.T) {
 func TestGetUnknownSentinelAddrsKeepsALoopbackMaster(t *testing.T) {
 	rf := generateRF()
 	ms := &mK8SService.Services{}
-	ms.On("GetDeploymentPods", namespace, rfservice.GetSentinelName(rf)).Once().Return(&corev1.PodList{Items: []corev1.Pod{peersPod("10.0.1.1", corev1.PodRunning, false)}}, nil)
+	ms.On("GetSentinelPods", namespace, rfservice.GetSentinelName(rf)).Once().Return(&corev1.PodList{Items: []corev1.Pod{peersPod("10.0.1.1", corev1.PodRunning, false)}}, nil)
 	ms.On("GetStatefulSetPods", namespace, rfservice.GetRedisName(rf)).Once().Return(&corev1.PodList{}, nil)
 	mr := &mRedisService.Client{}
 	mr.On("GetSentinelPeers", "10.0.1.1").Once().Return(redis.SentinelPeers{Master: "127.0.0.1"}, nil)
@@ -116,7 +116,7 @@ func TestGetUnknownSentinelAddrsComparesTheIPs(t *testing.T) {
 		return pod
 	}
 	ms := &mK8SService.Services{}
-	ms.On("GetDeploymentPods", namespace, rfservice.GetSentinelName(rf)).Once().Return(&corev1.PodList{Items: []corev1.Pod{
+	ms.On("GetSentinelPods", namespace, rfservice.GetSentinelName(rf)).Once().Return(&corev1.PodList{Items: []corev1.Pod{
 		dualStack("10.0.1.1", "fd00::1:1"),
 		dualStack("10.0.1.2", "FD00:0:0:0:0:0:1:2"),
 	}}, nil)
@@ -141,14 +141,14 @@ func TestGetUnknownSentinelAddrsWithoutThePods(t *testing.T) {
 	rf := generateRF()
 	t.Run("no Sentinel pods", func(t *testing.T) {
 		ms := &mK8SService.Services{}
-		ms.On("GetDeploymentPods", namespace, rfservice.GetSentinelName(rf)).Once().Return(nil, errors.New("boom"))
+		ms.On("GetSentinelPods", namespace, rfservice.GetSentinelName(rf)).Once().Return(nil, errors.New("boom"))
 		checker := rfservice.NewRedisFailoverChecker(ms, &mRedisService.Client{}, log.DummyLogger{}, metrics.Dummy)
 		_, err := checker.GetUnknownSentinelAddrs(rf)
 		require.EqualError(t, err, "boom")
 	})
 	t.Run("no Redis pods", func(t *testing.T) {
 		ms := &mK8SService.Services{}
-		ms.On("GetDeploymentPods", namespace, rfservice.GetSentinelName(rf)).Once().Return(&corev1.PodList{}, nil)
+		ms.On("GetSentinelPods", namespace, rfservice.GetSentinelName(rf)).Once().Return(&corev1.PodList{}, nil)
 		ms.On("GetStatefulSetPods", namespace, rfservice.GetRedisName(rf)).Once().Return(nil, errors.New("boom"))
 		checker := rfservice.NewRedisFailoverChecker(ms, &mRedisService.Client{}, log.DummyLogger{}, metrics.Dummy)
 		_, err := checker.GetUnknownSentinelAddrs(rf)
@@ -161,7 +161,7 @@ func TestGetUnknownSentinelAddrsWithoutThePods(t *testing.T) {
 func TestGetUnknownSentinelAddrsListsASentinelOnce(t *testing.T) {
 	rf := generateRF()
 	ms := &mK8SService.Services{}
-	ms.On("GetDeploymentPods", namespace, rfservice.GetSentinelName(rf)).Once().Return(&corev1.PodList{Items: []corev1.Pod{peersPod("10.0.1.1", corev1.PodRunning, false)}}, nil)
+	ms.On("GetSentinelPods", namespace, rfservice.GetSentinelName(rf)).Once().Return(&corev1.PodList{Items: []corev1.Pod{peersPod("10.0.1.1", corev1.PodRunning, false)}}, nil)
 	ms.On("GetStatefulSetPods", namespace, rfservice.GetRedisName(rf)).Once().Return(&corev1.PodList{}, nil)
 	mr := &mRedisService.Client{}
 	mr.On("GetSentinelPeers", "10.0.1.1").Once().Return(redis.SentinelPeers{Master: "10.0.0.1", Peers: []redis.SentinelPeer{{IP: "10.0.9.9", RunID: "old"}, {IP: "10.0.9.9", RunID: "new"}}}, nil)
@@ -198,7 +198,7 @@ func TestGetUnknownSentinelAddrsFindsAPodWithoutAnIP(t *testing.T) {
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
 			ms := &mK8SService.Services{}
-			ms.On("GetDeploymentPods", namespace, rfservice.GetSentinelName(rf)).Once().Return(&corev1.PodList{Items: test.pods}, nil)
+			ms.On("GetSentinelPods", namespace, rfservice.GetSentinelName(rf)).Once().Return(&corev1.PodList{Items: test.pods}, nil)
 			ms.On("GetStatefulSetPods", namespace, rfservice.GetRedisName(rf)).Once().Return(&corev1.PodList{}, nil)
 			mr := &mRedisService.Client{}
 			mr.On("GetSentinelPeers", "10.0.1.1").Once().Return(redis.SentinelPeers{Master: "10.0.0.1"}, nil)

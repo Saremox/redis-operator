@@ -156,7 +156,7 @@ func (r *RedisFailoverHandler) waitForSentinelMaster(rf *redisfailoverv1.RedisFa
 // Sentinel that never answers stays unknown, and the wait ends at the bound
 // of the known values. The values of a pod that is gone stay in the bound.
 func (r *RedisFailoverHandler) readSentinelTimeouts(rf *redisfailoverv1.RedisFailover, wait *sentinelMasterWait, logger log.Logger) {
-	pods, err := r.k8sservice.GetDeploymentPods(rf.Namespace, rfservice.GetSentinelName(rf))
+	pods, err := r.k8sservice.GetSentinelPods(rf.Namespace, rfservice.GetSentinelName(rf))
 	if err != nil {
 		logger.Debugf("The operator did not read the Sentinels, so the wait uses the known timeouts: %v", err)
 		return

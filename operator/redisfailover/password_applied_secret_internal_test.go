@@ -104,7 +104,7 @@ func newAppliedSecretEnv(t *testing.T, password string, running map[string]strin
 		}
 		return pods, nil
 	})
-	e.ms.On("GetDeploymentPods", "testns", rfservice.GetSentinelName(e.rf)).Return(&corev1.PodList{}, nil)
+	e.ms.On("GetSentinelPods", "testns", rfservice.GetSentinelName(e.rf)).Return(&corev1.PodList{}, nil)
 	e.stored = mockAppliedSecret(e.ms)
 	return e
 }

@@ -30,6 +30,7 @@ type StatefulSet interface {
 	CreateStatefulSet(namespace string, statefulSet *appsv1.StatefulSet) error
 	UpdateStatefulSet(namespace string, statefulSet *appsv1.StatefulSet) error
 	CreateOrUpdateStatefulSet(namespace string, statefulSet *appsv1.StatefulSet) error
+	DeleteStatefulSet(namespace, name string) error
 	GetControllerRevision(namespace, name string) (*appsv1.ControllerRevision, error)
 }
 
@@ -254,4 +255,16 @@ func (s *StatefulSetService) GetControllerRevision(namespace, name string) (*app
 		return revision, fmt.Errorf("get controllerrevision %s/%s: %w", namespace, name, err)
 	}
 	return revision, nil
+}
+
+// DeleteStatefulSet deletes the StatefulSet. The garbage collector deletes
+// its pods.
+func (s *StatefulSetService) DeleteStatefulSet(namespace, name string) error {
+	propagation := metav1.DeletePropagationForeground
+	err := s.kubeClient.AppsV1().StatefulSets(namespace).Delete(context.TODO(), name, metav1.DeleteOptions{PropagationPolicy: &propagation})
+	recordMetrics(namespace, "StatefulSet", name, "DELETE", err, s.metricsRecorder)
+	if err != nil {
+		return fmt.Errorf("delete statefulset %s/%s: %w", namespace, name, err)
+	}
+	return nil
 }

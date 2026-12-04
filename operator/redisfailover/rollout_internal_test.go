@@ -102,7 +102,7 @@ func newRolloutTest(t *testing.T) *rolloutTest {
 	mk.On("GetDeployment", "testns", "rfs-test").Maybe().Return(func(string, string) (*appsv1.Deployment, error) {
 		return rt.sentinels, rt.sentinelsErr
 	})
-	mk.On("GetDeploymentPods", "testns", "rfs-test").Maybe().Return(func(string, string) (*corev1.PodList, error) {
+	mk.On("GetSentinelPods", "testns", "rfs-test").Maybe().Return(func(string, string) (*corev1.PodList, error) {
 		return &corev1.PodList{Items: rt.sentinelPods}, rt.sentinelPodsErr
 	})
 	rt.k8s = mk

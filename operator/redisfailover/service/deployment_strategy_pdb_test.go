@@ -38,12 +38,13 @@ func TestSentinelDeploymentStrategy(t *testing.T) {
 	ms := &mK8SService.Services{}
 	ms.On("CreateOrUpdatePodDisruptionBudget", namespace, mock.Anything).Once().Return(nil, nil)
 	ms.On("CreateOrUpdateServiceAccount", namespace, mock.Anything).Once().Return(nil)
+	noSentinelWorkloads(ms)
 	ms.On("CreateOrUpdateDeployment", namespace, mock.Anything).Once().Run(func(args mock.Arguments) {
 		gotStrategy = args.Get(1).(*appsv1.Deployment).Spec.Strategy
 	}).Return(nil)
 
 	client := rfservice.NewRedisFailoverKubeClient(ms, log.Dummy, metrics.Dummy)
-	err := client.EnsureSentinelDeployment(rf, nil, []metav1.OwnerReference{})
+	err := client.EnsureSentinelWorkload(rf, nil, []metav1.OwnerReference{})
 
 	require.NoError(t, err)
 	assert.Equal(strategy, gotStrategy)
@@ -132,10 +133,11 @@ func TestSentinelPodDisruptionBudgetMinAvailable(t *testing.T) {
 				gotMinAvailable = args.Get(1).(*policyv1.PodDisruptionBudget).Spec.MinAvailable
 			}).Return(nil)
 			ms.On("CreateOrUpdateServiceAccount", namespace, mock.Anything).Once().Return(nil)
+			noSentinelWorkloads(ms)
 			ms.On("CreateOrUpdateDeployment", namespace, mock.Anything).Once().Return(nil)
 
 			client := rfservice.NewRedisFailoverKubeClient(ms, log.Dummy, metrics.Dummy)
-			require.NoError(t, client.EnsureSentinelDeployment(rf, nil, []metav1.OwnerReference{}))
+			require.NoError(t, client.EnsureSentinelWorkload(rf, nil, []metav1.OwnerReference{}))
 
 			if assert.NotNil(gotMinAvailable) {
 				assert.Equal(test.expected, *gotMinAvailable)

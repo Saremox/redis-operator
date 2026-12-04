@@ -17309,6 +17309,17 @@ spec:
                       - whenUnsatisfiable
                       type: object
                     type: array
+                  workload:
+                    description: |-
+                      Workload is the kind of workload that runs the Sentinel pods: Deployment
+                      or StatefulSet. Defaults to Deployment. A StatefulSet gives each
+                      Sentinel the DNS name <pod>.rfs-<NAME>.<namespace>.svc. A change moves
+                      one Sentinel for each reconcile, so the number of Sentinels stays at
+                      replicas. strategy applies only to a Deployment.
+                    enum:
+                    - Deployment
+                    - StatefulSet
+                    type: string
                 type: object
             type: object
           status:

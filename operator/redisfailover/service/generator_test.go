@@ -241,13 +241,14 @@ func TestSentinelDeploymentCommands(t *testing.T) {
 		ms := &mK8SService.Services{}
 		ms.On("CreateOrUpdatePodDisruptionBudget", namespace, mock.Anything).Once().Return(nil, nil)
 		ms.On("CreateOrUpdateServiceAccount", namespace, mock.Anything).Once().Return(nil)
+		noSentinelWorkloads(ms)
 		ms.On("CreateOrUpdateDeployment", namespace, mock.Anything).Once().Run(func(args mock.Arguments) {
 			d := args.Get(1).(*appsv1.Deployment)
 			gotCommands = d.Spec.Template.Spec.Containers[0].Command
 		}).Return(nil)
 
 		client := rfservice.NewRedisFailoverKubeClient(ms, log.Dummy, metrics.Dummy)
-		err := client.EnsureSentinelDeployment(rf, nil, []metav1.OwnerReference{})
+		err := client.EnsureSentinelWorkload(rf, nil, []metav1.OwnerReference{})
 
 		assert.Equal(test.expectedCommands, gotCommands)
 		assert.NoError(err)
@@ -391,13 +392,14 @@ func TestSentinelDeploymentPodAnnotations(t *testing.T) {
 		ms := &mK8SService.Services{}
 		ms.On("CreateOrUpdatePodDisruptionBudget", namespace, mock.Anything).Once().Return(nil, nil)
 		ms.On("CreateOrUpdateServiceAccount", namespace, mock.Anything).Once().Return(nil)
+		noSentinelWorkloads(ms)
 		ms.On("CreateOrUpdateDeployment", namespace, mock.Anything).Once().Run(func(args mock.Arguments) {
 			d := args.Get(1).(*appsv1.Deployment)
 			gotPodAnnotations = d.Spec.Template.ObjectMeta.Annotations
 		}).Return(nil)
 
 		client := rfservice.NewRedisFailoverKubeClient(ms, log.Dummy, metrics.Dummy)
-		err := client.EnsureSentinelDeployment(rf, nil, []metav1.OwnerReference{})
+		err := client.EnsureSentinelWorkload(rf, nil, []metav1.OwnerReference{})
 
 		assert.Equal(test.expectedPodAnnotations, gotPodAnnotations)
 		assert.NoError(err)
@@ -487,13 +489,14 @@ func TestSentinelDeploymentServiceAccountName(t *testing.T) {
 				autoName := rfservice.GetSentinelServiceAccountName(rf)
 				ms.On("GetServiceAccount", namespace, autoName).Once().Return(nil, apierrors.NewNotFound(corev1.Resource("serviceaccounts"), autoName))
 			}
+			noSentinelWorkloads(ms)
 			ms.On("CreateOrUpdateDeployment", namespace, mock.Anything).Once().Run(func(args mock.Arguments) {
 				d := args.Get(1).(*appsv1.Deployment)
 				gotServiceAccountName = d.Spec.Template.Spec.ServiceAccountName
 			}).Return(nil)
 
 			client := rfservice.NewRedisFailoverKubeClient(ms, log.Dummy, metrics.Dummy)
-			err := client.EnsureSentinelDeployment(rf, nil, []metav1.OwnerReference{})
+			err := client.EnsureSentinelWorkload(rf, nil, []metav1.OwnerReference{})
 
 			assert.Equal(expectedServiceAccountName, gotServiceAccountName)
 			require.NoError(t, err)
@@ -691,6 +694,7 @@ func TestSentinelHostNetworkAndDnsPolicy(t *testing.T) {
 		ms := &mK8SService.Services{}
 		ms.On("CreateOrUpdatePodDisruptionBudget", namespace, mock.Anything).Once().Return(nil, nil)
 		ms.On("CreateOrUpdateServiceAccount", namespace, mock.Anything).Once().Return(nil)
+		noSentinelWorkloads(ms)
 		ms.On("CreateOrUpdateDeployment", namespace, mock.Anything).Once().Run(func(args mock.Arguments) {
 			d := args.Get(1).(*appsv1.Deployment)
 			actualHostNetwork = d.Spec.Template.Spec.HostNetwork
@@ -698,7 +702,7 @@ func TestSentinelHostNetworkAndDnsPolicy(t *testing.T) {
 		}).Return(nil)
 
 		client := rfservice.NewRedisFailoverKubeClient(ms, log.Dummy, metrics.Dummy)
-		err := client.EnsureSentinelDeployment(rf, nil, []metav1.OwnerReference{})
+		err := client.EnsureSentinelWorkload(rf, nil, []metav1.OwnerReference{})
 		require.NoError(t, err)
 
 		assert.Equal(test.expectedHostNetwork, actualHostNetwork)
@@ -791,6 +795,7 @@ func TestSentinelImagePullPolicy(t *testing.T) {
 			ms := &mK8SService.Services{}
 			ms.On("CreateOrUpdatePodDisruptionBudget", namespace, mock.Anything).Once().Return(nil, nil)
 			ms.On("CreateOrUpdateServiceAccount", namespace, mock.Anything).Once().Return(nil)
+			noSentinelWorkloads(ms)
 			ms.On("CreateOrUpdateDeployment", namespace, mock.Anything).Once().Run(func(args mock.Arguments) {
 				d := args.Get(1).(*appsv1.Deployment)
 				policy = d.Spec.Template.Spec.Containers[0].ImagePullPolicy
@@ -798,7 +803,7 @@ func TestSentinelImagePullPolicy(t *testing.T) {
 			}).Return(nil)
 
 			client := rfservice.NewRedisFailoverKubeClient(ms, log.Dummy, metrics.Dummy)
-			err := client.EnsureSentinelDeployment(rf, nil, []metav1.OwnerReference{})
+			err := client.EnsureSentinelWorkload(rf, nil, []metav1.OwnerReference{})
 
 			require.NoError(t, err)
 			assert.Equal(string(test.expectedPolicy), string(policy))
@@ -945,6 +950,7 @@ func TestSentinelExtraVolumeMounts(t *testing.T) {
 		ms := &mK8SService.Services{}
 		ms.On("CreateOrUpdatePodDisruptionBudget", namespace, mock.Anything).Once().Return(nil, nil)
 		ms.On("CreateOrUpdateServiceAccount", namespace, mock.Anything).Once().Return(nil)
+		noSentinelWorkloads(ms)
 		ms.On("CreateOrUpdateDeployment", namespace, mock.Anything).Once().Run(func(args mock.Arguments) {
 			d := args.Get(1).(*appsv1.Deployment)
 			extraVolume = d.Spec.Template.Spec.Volumes[2]
@@ -952,7 +958,7 @@ func TestSentinelExtraVolumeMounts(t *testing.T) {
 		}).Return(nil)
 
 		client := rfservice.NewRedisFailoverKubeClient(ms, log.Dummy, metrics.Dummy)
-		err := client.EnsureSentinelDeployment(rf, nil, []metav1.OwnerReference{})
+		err := client.EnsureSentinelWorkload(rf, nil, []metav1.OwnerReference{})
 
 		require.NoError(t, err)
 		assert.Equal(test.expectedVolumes[0], extraVolume)
@@ -1194,6 +1200,7 @@ func TestSentinelStartupProbe(t *testing.T) {
 		ms := &mK8SService.Services{}
 		ms.On("CreateOrUpdatePodDisruptionBudget", namespace, mock.Anything).Once().Return(nil, nil)
 		ms.On("CreateOrUpdateServiceAccount", namespace, mock.Anything).Once().Return(nil)
+		noSentinelWorkloads(ms)
 		ms.On("CreateOrUpdateDeployment", namespace, mock.Anything).Once().Run(func(args mock.Arguments) {
 			d := args.Get(1).(*appsv1.Deployment)
 			startupVolumes = d.Spec.Template.Spec.Volumes
@@ -1201,7 +1208,7 @@ func TestSentinelStartupProbe(t *testing.T) {
 		}).Return(nil)
 
 		client := rfservice.NewRedisFailoverKubeClient(ms, log.Dummy, metrics.Dummy)
-		err := client.EnsureSentinelDeployment(rf, nil, []metav1.OwnerReference{})
+		err := client.EnsureSentinelWorkload(rf, nil, []metav1.OwnerReference{})
 
 		require.NoError(t, err)
 		assert.Contains(startupVolumes, test.expectedVolume)
@@ -1288,10 +1295,11 @@ func TestSentinelPDBUsesSentinelReplicaCount(t *testing.T) {
 				gotPDB = args.Get(1).(*policyv1.PodDisruptionBudget)
 			}).Return(nil)
 			ms.On("CreateOrUpdateServiceAccount", namespace, mock.Anything).Once().Return(nil)
+			noSentinelWorkloads(ms)
 			ms.On("CreateOrUpdateDeployment", namespace, mock.Anything).Once().Return(nil)
 
 			client := rfservice.NewRedisFailoverKubeClient(ms, log.Dummy, metrics.Dummy)
-			err := client.EnsureSentinelDeployment(rf, nil, []metav1.OwnerReference{})
+			err := client.EnsureSentinelWorkload(rf, nil, []metav1.OwnerReference{})
 
 			require.NoError(t, err)
 			assert.NotNil(gotPDB)
@@ -1351,10 +1359,11 @@ func TestPDBSelectorContainsOnlyStableLabels(t *testing.T) {
 			gotPDB = args.Get(1).(*policyv1.PodDisruptionBudget)
 		}).Return(nil)
 		ms.On("CreateOrUpdateServiceAccount", namespace, mock.Anything).Once().Return(nil)
+		noSentinelWorkloads(ms)
 		ms.On("CreateOrUpdateDeployment", namespace, mock.Anything).Once().Return(nil)
 
 		client := rfservice.NewRedisFailoverKubeClient(ms, log.Dummy, metrics.Dummy)
-		err := client.EnsureSentinelDeployment(rf, extraLabels, []metav1.OwnerReference{})
+		err := client.EnsureSentinelWorkload(rf, extraLabels, []metav1.OwnerReference{})
 
 		require.NoError(t, err)
 		assert.NotNil(gotPDB)
@@ -1641,6 +1650,7 @@ func TestEnsureNotPresentSentinelResourcesDeletesAllExisting(t *testing.T) {
 	saName := rfservice.GetSentinelServiceAccountName(rf)
 
 	ms := &mK8SService.Services{}
+	noSentinelStatefulSet(ms)
 	ms.On("GetDeployment", namespace, resName).Once().Return(&appsv1.Deployment{ObjectMeta: ownedMeta()}, nil)
 	ms.On("DeleteDeployment", namespace, resName).Once().Return(nil)
 	ms.On("GetService", namespace, resName).Once().Return(&corev1.Service{ObjectMeta: ownedMeta()}, nil)
@@ -1665,6 +1675,7 @@ func TestEnsureNotPresentSentinelResourcesNoopWhenAbsent(t *testing.T) {
 	saName := rfservice.GetSentinelServiceAccountName(rf)
 
 	ms := &mK8SService.Services{}
+	noSentinelStatefulSet(ms)
 	ms.On("GetDeployment", namespace, resName).Once().Return(nil, errors.New("not found"))
 	ms.On("GetService", namespace, resName).Once().Return(nil, errors.New("not found"))
 	ms.On("GetConfigMap", namespace, resName).Once().Return(nil, errors.New("not found"))
@@ -1683,7 +1694,7 @@ func TestEnsureNotPresentSentinelResourcesNoopWhenAbsent(t *testing.T) {
 }
 
 // TestEnsureNotPresentSentinelResourcesSkipsUserProvidedServiceAccount mirrors
-// the guard EnsureSentinelDeployment uses on creation: when the user set
+// the guard EnsureSentinelWorkload uses on creation: when the user set
 // rf.Spec.Sentinel.ServiceAccountName themselves, that ServiceAccount is
 // theirs to manage, so cleanup must not even look it up, let alone delete it.
 func TestEnsureNotPresentSentinelResourcesSkipsUserProvidedServiceAccount(t *testing.T) {
@@ -1692,6 +1703,7 @@ func TestEnsureNotPresentSentinelResourcesSkipsUserProvidedServiceAccount(t *tes
 	resName := rfservice.GetSentinelName(rf)
 
 	ms := &mK8SService.Services{}
+	noSentinelStatefulSet(ms)
 	ms.On("GetDeployment", namespace, resName).Once().Return(nil, errors.New("not found"))
 	ms.On("GetService", namespace, resName).Once().Return(nil, errors.New("not found"))
 	ms.On("GetConfigMap", namespace, resName).Once().Return(nil, errors.New("not found"))
@@ -1766,6 +1778,7 @@ func TestEnsureNotPresentSentinelResourcesDeleteErrorPropagates(t *testing.T) {
 			saName := rfservice.GetSentinelServiceAccountName(rf)
 
 			ms := &mK8SService.Services{}
+			noSentinelStatefulSet(ms)
 			test.setup(ms, resName, saName)
 
 			client := rfservice.NewRedisFailoverKubeClient(ms, log.Dummy, metrics.Dummy)
@@ -1903,12 +1916,13 @@ func TestSentinelExporterContainer(t *testing.T) {
 			ms := &mK8SService.Services{}
 			ms.On("CreateOrUpdatePodDisruptionBudget", namespace, mock.Anything).Once().Return(nil, nil)
 			ms.On("CreateOrUpdateServiceAccount", namespace, mock.Anything).Once().Return(nil)
+			noSentinelWorkloads(ms)
 			ms.On("CreateOrUpdateDeployment", namespace, mock.Anything).Once().Run(func(args mock.Arguments) {
 				gotDeployment = args.Get(1).(*appsv1.Deployment)
 			}).Return(nil)
 
 			client := rfservice.NewRedisFailoverKubeClient(ms, log.Dummy, metrics.Dummy)
-			err := client.EnsureSentinelDeployment(rf, nil, []metav1.OwnerReference{})
+			err := client.EnsureSentinelWorkload(rf, nil, []metav1.OwnerReference{})
 
 			require.NoError(t, err)
 			if assert.NotNil(gotDeployment) {

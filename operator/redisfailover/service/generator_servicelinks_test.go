@@ -54,12 +54,13 @@ func TestSentinelDeploymentDisablesServiceLinks(t *testing.T) {
 	ms.On("CreateOrUpdateServiceAccount", namespace, mock.Anything).Maybe().Return(nil)
 	ms.On("CreateOrUpdateRole", namespace, mock.Anything).Maybe().Return(nil)
 	ms.On("CreateOrUpdateRoleBinding", namespace, mock.Anything).Maybe().Return(nil)
+	noSentinelWorkloads(ms)
 	ms.On("CreateOrUpdateDeployment", namespace, mock.Anything).Once().Run(func(args mock.Arguments) {
 		gotD = args.Get(1).(*appsv1.Deployment)
 	}).Return(nil)
 
 	client := rfservice.NewRedisFailoverKubeClient(ms, log.Dummy, metrics.Dummy)
-	err := client.EnsureSentinelDeployment(rf, nil, []metav1.OwnerReference{})
+	err := client.EnsureSentinelWorkload(rf, nil, []metav1.OwnerReference{})
 
 	require.NoError(t, err)
 	if assert.NotNil(gotD) {

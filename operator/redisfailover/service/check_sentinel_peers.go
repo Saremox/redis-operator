@@ -37,7 +37,7 @@ type SentinelAddrs struct {
 // RedisFailover. The operator does not list other pods, so an unknown IP can
 // also be the IP of a deleted pod of the RedisFailover.
 func (r *RedisFailoverChecker) GetUnknownSentinelAddrs(rf *redisfailoverv1.RedisFailover) (SentinelAddrs, error) {
-	sentinels, err := r.k8sService.GetDeploymentPods(rf.Namespace, GetSentinelName(rf))
+	sentinels, err := r.k8sService.GetSentinelPods(rf.Namespace, GetSentinelName(rf))
 	if err != nil {
 		return SentinelAddrs{}, err
 	}

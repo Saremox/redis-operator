@@ -226,7 +226,7 @@ func (st *sentinelMasterTest) run(t *testing.T, s smReconcile) smResult {
 			Status:     corev1.PodStatus{Phase: corev1.PodRunning, PodIP: sip},
 		})
 	}
-	k.On("GetDeploymentPods", rf.Namespace, rfservice.GetSentinelName(rf)).Maybe().Return(sentinelPods, nil)
+	k.On("GetSentinelPods", rf.Namespace, rfservice.GetSentinelName(rf)).Maybe().Return(sentinelPods, nil)
 	for _, sip := range smSentinels {
 		c.On("CheckSentinelMonitor", sip, s.master, mock.Anything).Maybe().Return(errors.New("sentinel monitoring another master"))
 		reply := smLive{f: live, err: s.liveErr}
@@ -285,7 +285,7 @@ func (st *sentinelMasterTest) assertWait(t *testing.T, res smResult) {
 func (st *sentinelMasterTest) handle(rf *redisfailoverv1.RedisFailover) error {
 	rfs := &mRFService.RedisFailoverClient{}
 	rfs.On("EnsureNotPresentSentinelResources", mock.Anything).Maybe().Return(nil)
-	for _, m := range []string{"EnsureRedisConfigMap", "EnsureRedisMasterService", "EnsureRedisReadinessConfigMap", "EnsureRedisService", "EnsureRedisShutdownConfigMap", "EnsureRedisSlaveService", "EnsureRedisStatefulset", "EnsureSentinelConfigMap", "EnsureSentinelDeployment", "EnsureSentinelService"} {
+	for _, m := range []string{"EnsureRedisConfigMap", "EnsureRedisMasterService", "EnsureRedisReadinessConfigMap", "EnsureRedisService", "EnsureRedisShutdownConfigMap", "EnsureRedisSlaveService", "EnsureRedisStatefulset", "EnsureSentinelConfigMap", "EnsureSentinelWorkload", "EnsureSentinelService"} {
 		rfs.On(m, mock.Anything, mock.Anything, mock.Anything).Maybe().Return(nil)
 	}
 	st.handler.rfService = rfs
@@ -698,7 +698,7 @@ func TestSentinelMasterWaitUsesTheLiveTimeouts(t *testing.T) {
 	})
 	t.Run("no Sentinel list", func(t *testing.T) {
 		st := newSentinelMasterTest()
-		st.k8s.On("GetDeploymentPods", st.rf.Namespace, rfservice.GetSentinelName(st.rf)).Return(nil, errors.New("boom"))
+		st.k8s.On("GetSentinelPods", st.rf.Namespace, rfservice.GetSentinelName(st.rf)).Return(nil, errors.New("boom"))
 		wait := sentinelMasterWait{downAfter: 5 * time.Second, failoverTimeout: 10 * time.Second, known: map[types.UID]bool{}}
 		st.handler.readSentinelTimeouts(st.rf, &wait, st.handler.logger)
 		assert.Equal(t, 5*time.Second, wait.downAfter)

@@ -80,7 +80,7 @@ func TestCheckSentinelsCannotFailoverCallsAndLogs(t *testing.T) {
 			ms.On("GetStatefulSetPods", namespace, rfservice.GetRedisName(rf)).Once().Return(&corev1.PodList{Items: []corev1.Pod{
 				readyPod("rfr-0", "10.0.0.1"), readyPod("rfr-1", "10.0.0.2"),
 			}}, nil)
-			ms.On("GetDeploymentPods", namespace, rfservice.GetSentinelName(rf)).Once().Return(&corev1.PodList{Items: []corev1.Pod{
+			ms.On("GetSentinelPods", namespace, rfservice.GetSentinelName(rf)).Once().Return(&corev1.PodList{Items: []corev1.Pod{
 				runningPod("rfs-a", "10.1.0.1"), runningPod("rfs-b", "10.1.0.2"), runningPod("rfs-c", "10.1.0.3"),
 			}}, nil)
 			mr := &mRedisService.Client{}

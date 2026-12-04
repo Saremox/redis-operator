@@ -54,12 +54,13 @@ func TestSentinelDeploymentAutomountServiceAccountToken(t *testing.T) {
 			ms.On("CreateOrUpdatePodDisruptionBudget", namespace, mock.Anything).Once().Return(nil, nil)
 			ms.On("CreateOrUpdateServiceAccount", namespace, mock.Anything).Maybe().Return(nil)
 			ms.On("GetServiceAccount", namespace, mock.Anything).Maybe().Return(nil, apierrors.NewNotFound(corev1.Resource("serviceaccounts"), "sa"))
+			noSentinelWorkloads(ms)
 			ms.On("CreateOrUpdateDeployment", namespace, mock.Anything).Once().Run(func(args mock.Arguments) {
 				gotD = args.Get(1).(*appsv1.Deployment)
 			}).Return(nil)
 
 			client := rfservice.NewRedisFailoverKubeClient(ms, log.Dummy, metrics.Dummy)
-			require.NoError(t, client.EnsureSentinelDeployment(rf, nil, []metav1.OwnerReference{}))
+			require.NoError(t, client.EnsureSentinelWorkload(rf, nil, []metav1.OwnerReference{}))
 
 			if assert.NotNil(t, gotD) {
 				assertAutomount(t, serviceAccountName, gotD.Spec.Template.Spec.AutomountServiceAccountToken)

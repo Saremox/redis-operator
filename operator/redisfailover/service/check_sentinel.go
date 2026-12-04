@@ -225,7 +225,7 @@ func (r *RedisFailoverChecker) GetSentinelFailover(sentinel string) (redis.Senti
 // until it stops. A Sentinel that gives an error has an empty entry, because
 // it can still have a master.
 func (r *RedisFailoverChecker) GetSentinelMasterIPs(rf *redisfailoverv1.RedisFailover) ([]string, error) {
-	pods, err := r.k8sService.GetDeploymentPods(rf.Namespace, GetSentinelName(rf))
+	pods, err := r.k8sService.GetSentinelPods(rf.Namespace, GetSentinelName(rf))
 	if err != nil {
 		return nil, err
 	}

@@ -168,6 +168,7 @@ func ensuredObjects(t *testing.T, rf *redisfailoverv1.RedisFailover) map[string]
 	// The objects of a disabled part do not exist.
 	ms.On("GetService", rf.Namespace, mock.Anything).Maybe().Return(nil, notFound("services"))
 	ms.On("GetDeployment", rf.Namespace, mock.Anything).Maybe().Return(nil, notFound("deployments"))
+	ms.On("GetStatefulSet", rf.Namespace, mock.Anything).Maybe().Return(nil, notFound("statefulsets"))
 	ms.On("GetPodDisruptionBudget", rf.Namespace, mock.Anything).Maybe().Return(nil, notFound("poddisruptionbudgets"))
 	ms.On("GetServiceAccount", rf.Namespace, mock.Anything).Maybe().Return(nil, notFound("serviceaccounts"))
 	ms.On("GetConfigMap", rf.Namespace, mock.Anything).Maybe().Return(func(_, name string) (*corev1.ConfigMap, error) {

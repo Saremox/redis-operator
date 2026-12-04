@@ -49,7 +49,8 @@ func TestEnsureNotPresentSentinelResourcesDeletesOnlyOwnedObjects(t *testing.T) 
 	pdbName := name
 
 	// Each object kind has one delete that is expected when the object is owned.
-	kinds := []string{"Deployment", "Service", "ConfigMap", "PodDisruptionBudget", "ServiceAccount"}
+	kinds := []string{"Deployment", "StatefulSet", "HeadlessService", "Service", "ConfigMap", "PodDisruptionBudget", "ServiceAccount"}
+	headless := rfservice.GetSentinelHeadlessName(rf)
 
 	run := func(t *testing.T, refsOf func(kind string) []metav1.OwnerReference, wantDelete map[string]bool) {
 		t.Helper()
@@ -58,6 +59,8 @@ func TestEnsureNotPresentSentinelResourcesDeletesOnlyOwnedObjects(t *testing.T) 
 			return metav1.ObjectMeta{Name: n, OwnerReferences: refsOf(kind)}
 		}
 		ms.On("GetDeployment", namespace, name).Once().Return(&appsv1.Deployment{ObjectMeta: meta(name, "Deployment")}, nil)
+		ms.On("GetStatefulSet", namespace, name).Once().Return(&appsv1.StatefulSet{ObjectMeta: meta(name, "StatefulSet")}, nil)
+		ms.On("GetService", namespace, headless).Once().Return(&corev1.Service{ObjectMeta: meta(headless, "HeadlessService")}, nil)
 		ms.On("GetService", namespace, name).Once().Return(&corev1.Service{ObjectMeta: meta(name, "Service")}, nil)
 		ms.On("GetConfigMap", namespace, name).Once().Return(&corev1.ConfigMap{ObjectMeta: meta(name, "ConfigMap")}, nil)
 		ms.On("GetPodDisruptionBudget", namespace, pdbName).Once().Return(&policyv1.PodDisruptionBudget{ObjectMeta: meta(pdbName, "PodDisruptionBudget")}, nil)
@@ -65,6 +68,12 @@ func TestEnsureNotPresentSentinelResourcesDeletesOnlyOwnedObjects(t *testing.T) 
 		// A delete without an expectation makes the mock panic and fails the test.
 		if wantDelete["Deployment"] {
 			ms.On("DeleteDeployment", namespace, name).Once().Return(nil)
+		}
+		if wantDelete["StatefulSet"] {
+			ms.On("DeleteStatefulSet", namespace, name).Once().Return(nil)
+		}
+		if wantDelete["HeadlessService"] {
+			ms.On("DeleteService", namespace, headless).Once().Return(nil)
 		}
 		if wantDelete["Service"] {
 			ms.On("DeleteService", namespace, name).Once().Return(nil)
@@ -97,7 +106,7 @@ func TestEnsureNotPresentSentinelResourcesDeletesOnlyOwnedObjects(t *testing.T) 
 	}
 	t.Run("all objects are owned", func(t *testing.T) {
 		run(t, func(string) []metav1.OwnerReference { return own }, map[string]bool{
-			"Deployment": true, "Service": true, "ConfigMap": true, "PodDisruptionBudget": true, "ServiceAccount": true,
+			"Deployment": true, "StatefulSet": true, "HeadlessService": true, "Service": true, "ConfigMap": true, "PodDisruptionBudget": true, "ServiceAccount": true,
 		})
 	})
 	t.Run("all objects belong to another RedisFailover", func(t *testing.T) {

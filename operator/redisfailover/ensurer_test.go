@@ -114,7 +114,7 @@ func TestEnsure(t *testing.T) {
 			if !test.bootstrapping || test.bootstrappingAllowSentinels {
 				mrfs.On("EnsureSentinelService", rf, mock.Anything, mock.Anything).Once().Return(nil)
 				mrfs.On("EnsureSentinelConfigMap", rf, mock.Anything, mock.Anything).Once().Return(nil)
-				mrfs.On("EnsureSentinelDeployment", rf, mock.Anything, mock.Anything).Once().Return(nil)
+				mrfs.On("EnsureSentinelWorkload", rf, mock.Anything, mock.Anything).Once().Return(nil)
 			} else {
 				// When bootstrapping without allowing sentinels, cleanup is called
 				mrfs.On("EnsureNotPresentSentinelResources", rf).Once().Return(nil)
@@ -176,7 +176,7 @@ func TestEnsureErrorBranches(t *testing.T) {
 		"EnsureRedisReadinessConfigMap",
 		"EnsureRedisConfigMap",
 		"EnsureRedisStatefulset",
-		"EnsureSentinelDeployment",
+		"EnsureSentinelWorkload",
 	}
 	modeB := []string{
 		"EnsureRedisService",
@@ -205,7 +205,7 @@ func TestEnsureErrorBranches(t *testing.T) {
 		{"EnsureRedisReadinessConfigMap fails", true, true, modeA, 6},
 		{"EnsureRedisConfigMap fails", true, true, modeA, 7},
 		{"EnsureRedisStatefulset fails", true, true, modeA, 8},
-		{"EnsureSentinelDeployment fails", true, true, modeA, 9},
+		{"EnsureSentinelWorkload fails", true, true, modeA, 9},
 		{"EnsureRedisService fails without the exporter", false, false, modeB, 0},
 		{"EnsureNotPresentSentinelResources fails", false, false, modeB, 1},
 	}

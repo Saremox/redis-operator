@@ -78,12 +78,13 @@ func TestSentinelMainContainerEnv(t *testing.T) {
 	ms := &mK8SService.Services{}
 	ms.On("CreateOrUpdatePodDisruptionBudget", namespace, mock.Anything).Once().Return(nil, nil)
 	ms.On("CreateOrUpdateServiceAccount", namespace, mock.Anything).Once().Return(nil)
+	noSentinelWorkloads(ms)
 	ms.On("CreateOrUpdateDeployment", namespace, mock.Anything).Once().Run(func(args mock.Arguments) {
 		got = args.Get(1).(*appsv1.Deployment).Spec.Template.Spec.Containers[0].Env
 	}).Return(nil)
 
 	client := rfservice.NewRedisFailoverKubeClient(ms, log.Dummy, metrics.Dummy)
-	err := client.EnsureSentinelDeployment(rf, nil, []metav1.OwnerReference{})
+	err := client.EnsureSentinelWorkload(rf, nil, []metav1.OwnerReference{})
 
 	require.NoError(t, err)
 	assert.True(hasEnv(got, "MY_CUSTOM", "world"), "custom user env must be injected into sentinel")

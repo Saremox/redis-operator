@@ -310,7 +310,7 @@ func TestCheckAllSlavesFromMasterSlaveAlreadyLabeled(t *testing.T) {
 	ms.AssertExpectations(t) // pod already has the slave label, so UpdatePodLabels must not be called
 }
 
-func TestCheckSentinelNumberInMemoryGetDeploymentPodsError(t *testing.T) {
+func TestCheckSentinelNumberInMemoryGetSentinelPodsError(t *testing.T) {
 	assert := assert.New(t)
 
 	rf := generateRF()
@@ -472,7 +472,7 @@ func TestCheckSentinelNumberInMemoryRunningPods(t *testing.T) {
 		t.Run(test.name, func(t *testing.T) {
 			rf := generateRF()
 			ms := &mK8SService.Services{}
-			ms.On("GetDeploymentPods", namespace, rfservice.GetSentinelName(rf)).Once().Return(test.pods, test.podsErr)
+			ms.On("GetSentinelPods", namespace, rfservice.GetSentinelName(rf)).Once().Return(test.pods, test.podsErr)
 			mr := &mRedisService.Client{}
 			mr.On("GetNumberSentinelsInMemory", "1.1.1.1").Once().Return(test.inMemory, nil)
 			checker := rfservice.NewRedisFailoverChecker(ms, mr, log.DummyLogger{}, metrics.Dummy)
@@ -1379,7 +1379,7 @@ func TestIsSentinelRunningQuorum(t *testing.T) {
 
 	t.Run("quorum of pods running", func(_ *testing.T) {
 		ms := &mK8SService.Services{}
-		ms.On("GetDeploymentPods", namespace, rfservice.GetSentinelName(rf)).Once().
+		ms.On("GetSentinelPods", namespace, rfservice.GetSentinelName(rf)).Once().
 			Return(podsWithPhases(corev1.PodRunning, corev1.PodRunning, corev1.PodPending), nil)
 		checker := rfservice.NewRedisFailoverChecker(ms, &mRedisService.Client{}, log.DummyLogger{}, metrics.Dummy)
 		assert.True(checker.IsSentinelRunningQuorum(rf))
@@ -1387,15 +1387,15 @@ func TestIsSentinelRunningQuorum(t *testing.T) {
 
 	t.Run("below quorum", func(_ *testing.T) {
 		ms := &mK8SService.Services{}
-		ms.On("GetDeploymentPods", namespace, rfservice.GetSentinelName(rf)).Once().
+		ms.On("GetSentinelPods", namespace, rfservice.GetSentinelName(rf)).Once().
 			Return(podsWithPhases(corev1.PodRunning, corev1.PodPending, corev1.PodPending), nil)
 		checker := rfservice.NewRedisFailoverChecker(ms, &mRedisService.Client{}, log.DummyLogger{}, metrics.Dummy)
 		assert.False(checker.IsSentinelRunningQuorum(rf))
 	})
 
-	t.Run("GetDeploymentPods errors", func(_ *testing.T) {
+	t.Run("GetSentinelPods errors", func(_ *testing.T) {
 		ms := &mK8SService.Services{}
-		ms.On("GetDeploymentPods", namespace, rfservice.GetSentinelName(rf)).Once().
+		ms.On("GetSentinelPods", namespace, rfservice.GetSentinelName(rf)).Once().
 			Return(nil, errors.New("deployment pods unavailable"))
 		checker := rfservice.NewRedisFailoverChecker(ms, &mRedisService.Client{}, log.DummyLogger{}, metrics.Dummy)
 		assert.False(checker.IsSentinelRunningQuorum(rf))
@@ -2226,7 +2226,7 @@ func TestCheckSentinelQuorumGetSentinelsIPsError(t *testing.T) {
 	rf := generateRF()
 
 	ms := &mK8SService.Services{}
-	ms.On("GetDeploymentPods", namespace, rfservice.GetSentinelName(rf)).Once().Return(nil, errors.New("boom"))
+	ms.On("GetSentinelPods", namespace, rfservice.GetSentinelName(rf)).Once().Return(nil, errors.New("boom"))
 	mr := &mRedisService.Client{}
 
 	checker := rfservice.NewRedisFailoverChecker(ms, mr, log.DummyLogger{}, metrics.Dummy)
@@ -2250,7 +2250,7 @@ func TestCheckSentinelQuorumInsufficientSentinels(t *testing.T) {
 	}
 
 	ms := &mK8SService.Services{}
-	ms.On("GetDeploymentPods", namespace, rfservice.GetSentinelName(rf)).Once().Return(pods, nil)
+	ms.On("GetSentinelPods", namespace, rfservice.GetSentinelName(rf)).Once().Return(pods, nil)
 	mr := &mRedisService.Client{}
 
 	checker := rfservice.NewRedisFailoverChecker(ms, mr, log.DummyLogger{}, metrics.Dummy)
@@ -2278,7 +2278,7 @@ func TestCheckSentinelQuorumAllHealthy(t *testing.T) {
 	}
 
 	ms := &mK8SService.Services{}
-	ms.On("GetDeploymentPods", namespace, rfservice.GetSentinelName(rf)).Once().Return(pods, nil)
+	ms.On("GetSentinelPods", namespace, rfservice.GetSentinelName(rf)).Once().Return(pods, nil)
 	mr := &mRedisService.Client{}
 	for _, ip := range []string{"1.1.1.1", "2.2.2.2", "3.3.3.3", "4.4.4.4", "5.5.5.5"} {
 		mr.On("SentinelCheckQuorum", ip).Once().Return(nil)
@@ -2308,7 +2308,7 @@ func TestCheckSentinelQuorumSomeFailUnderThreshold(t *testing.T) {
 	}
 
 	ms := &mK8SService.Services{}
-	ms.On("GetDeploymentPods", namespace, rfservice.GetSentinelName(rf)).Once().Return(pods, nil)
+	ms.On("GetSentinelPods", namespace, rfservice.GetSentinelName(rf)).Once().Return(pods, nil)
 	mr := &mRedisService.Client{}
 	mr.On("SentinelCheckQuorum", "1.1.1.1").Once().Return(errors.New("unreachable"))
 	mr.On("SentinelCheckQuorum", "2.2.2.2").Once().Return(errors.New("unreachable"))
@@ -2340,7 +2340,7 @@ func TestCheckSentinelQuorumExceedsThreshold(t *testing.T) {
 	}
 
 	ms := &mK8SService.Services{}
-	ms.On("GetDeploymentPods", namespace, rfservice.GetSentinelName(rf)).Once().Return(pods, nil)
+	ms.On("GetSentinelPods", namespace, rfservice.GetSentinelName(rf)).Once().Return(pods, nil)
 	mr := &mRedisService.Client{}
 	mr.On("SentinelCheckQuorum", "1.1.1.1").Once().Return(errors.New("unreachable"))
 	mr.On("SentinelCheckQuorum", "2.2.2.2").Once().Return(errors.New("unreachable"))
@@ -2357,13 +2357,13 @@ func TestCheckSentinelQuorumExceedsThreshold(t *testing.T) {
 
 // --- GetSentinelsIPs ---
 
-func TestGetSentinelsIPsGetDeploymentPodsError(t *testing.T) {
+func TestGetSentinelsIPsGetSentinelPodsError(t *testing.T) {
 	assert := assert.New(t)
 
 	rf := generateRF()
 
 	ms := &mK8SService.Services{}
-	ms.On("GetDeploymentPods", namespace, rfservice.GetSentinelName(rf)).Once().Return(nil, errors.New("boom"))
+	ms.On("GetSentinelPods", namespace, rfservice.GetSentinelName(rf)).Once().Return(nil, errors.New("boom"))
 	mr := &mRedisService.Client{}
 
 	checker := rfservice.NewRedisFailoverChecker(ms, mr, log.DummyLogger{}, metrics.Dummy)
@@ -2391,7 +2391,7 @@ func TestGetSentinelsIPsFiltersNonRunningAndTerminating(t *testing.T) {
 	}
 
 	ms := &mK8SService.Services{}
-	ms.On("GetDeploymentPods", namespace, rfservice.GetSentinelName(rf)).Once().Return(pods, nil)
+	ms.On("GetSentinelPods", namespace, rfservice.GetSentinelName(rf)).Once().Return(pods, nil)
 	mr := &mRedisService.Client{}
 
 	checker := rfservice.NewRedisFailoverChecker(ms, mr, log.DummyLogger{}, metrics.Dummy)
@@ -2528,7 +2528,7 @@ func TestCheckSentinelsCannotFailover(t *testing.T) {
 				if test.sentinelPods != nil {
 					pods = &corev1.PodList{Items: test.sentinelPods}
 				}
-				ms.On("GetDeploymentPods", namespace, rfservice.GetSentinelName(rf)).Once().Return(pods, test.sentinelErr)
+				ms.On("GetSentinelPods", namespace, rfservice.GetSentinelName(rf)).Once().Return(pods, test.sentinelErr)
 			}
 			mr := &mRedisService.Client{}
 			for i, v := range test.views {

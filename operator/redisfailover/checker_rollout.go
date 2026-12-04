@@ -297,19 +297,18 @@ func (r *RedisFailoverHandler) sentinelRolloutWait(rf *redisfailoverv1.RedisFail
 		return nil, nil
 	}
 	name := rfservice.GetSentinelName(rf)
-	deployment, err := r.k8sservice.GetDeployment(rf.Namespace, name)
+	reason, generationUID, err := r.sentinelWorkloadRollout(rf)
 	if err != nil {
 		return nil, err
 	}
-	reason := sentinelRolloutReason(deployment)
 	if reason == "" {
-		pods, err := r.k8sservice.GetDeploymentPods(rf.Namespace, name)
+		pods, err := r.k8sservice.GetSentinelPods(rf.Namespace, name)
 		if err != nil {
 			return nil, err
 		}
 		for _, pod := range pods.Items {
 			if pod.DeletionTimestamp != nil {
-				reason = fmt.Sprintf("pod %s of Deployment %s is terminating", pod.Name, name)
+				reason = fmt.Sprintf("Sentinel pod %s is terminating", pod.Name)
 				break
 			}
 		}
@@ -318,7 +317,7 @@ func (r *RedisFailoverHandler) sentinelRolloutWait(rf *redisfailoverv1.RedisFail
 		return nil, nil
 	}
 	// A new generation is a new rollout, so its wait starts from zero.
-	wait := &rolloutWait{uid: types.UID(fmt.Sprintf("%s/%d", deployment.UID, deployment.Generation)), reason: reason}
+	wait := &rolloutWait{uid: generationUID, reason: reason}
 	logger := r.logger.WithField("namespace", rf.Namespace).WithField("name", rf.Name)
 	key := passwordKey(rf)
 	v, _ := r.rolloutWaits.Load(key)
@@ -360,6 +359,56 @@ func sentinelRolloutReason(d *appsv1.Deployment) string {
 	s := d.Status
 	if s.Replicas != want || s.UpdatedReplicas != want || s.AvailableReplicas != want {
 		return fmt.Sprintf("Deployment %s has %d pods, %d updated, %d ready and %d available, of %d", d.Name, s.Replicas, s.UpdatedReplicas, s.ReadyReplicas, s.AvailableReplicas, want)
+	}
+	return ""
+}
+
+// sentinelWorkloadRollout returns why the workload that sentinel.workload
+// names has not finished its rollout, or "", and the UID of its generation.
+func (r *RedisFailoverHandler) sentinelWorkloadRollout(rf *redisfailoverv1.RedisFailover) (string, types.UID, error) {
+	name := rfservice.GetSentinelName(rf)
+	if rf.SentinelStatefulSet() {
+		s, err := r.k8sservice.GetStatefulSet(rf.Namespace, name)
+		if err != nil {
+			return "", "", err
+		}
+		reason := sentinelStatefulSetRolloutReason(s)
+		if reason == "" {
+			reason = sentinelMoveReason(rf, s.Spec.Replicas)
+		}
+		return reason, types.UID(fmt.Sprintf("%s/%d", s.UID, s.Generation)), nil
+	}
+	d, err := r.k8sservice.GetDeployment(rf.Namespace, name)
+	if err != nil {
+		return "", "", err
+	}
+	reason := sentinelRolloutReason(d)
+	if reason == "" {
+		reason = sentinelMoveReason(rf, d.Spec.Replicas)
+	}
+	return reason, types.UID(fmt.Sprintf("%s/%d", d.UID, d.Generation)), nil
+}
+
+// sentinelMoveReason returns a reason while the workload that
+// sentinel.workload names has fewer pods than sentinel.replicas, because the
+// operator still moves the Sentinels from the other workload.
+func sentinelMoveReason(rf *redisfailoverv1.RedisFailover, replicas *int32) string {
+	if n := ptr.Deref(replicas, 1); n < rf.Spec.Sentinel.Replicas {
+		return fmt.Sprintf("%d of %d Sentinels run in the new workload, the others still move", n, rf.Spec.Sentinel.Replicas)
+	}
+	return ""
+}
+
+// sentinelStatefulSetRolloutReason is sentinelRolloutReason for the Sentinel
+// StatefulSet.
+func sentinelStatefulSetRolloutReason(s *appsv1.StatefulSet) string {
+	if s.Status.ObservedGeneration < s.Generation {
+		return fmt.Sprintf("the StatefulSet controller did not observe generation %d of StatefulSet %s", s.Generation, s.Name)
+	}
+	want := ptr.Deref(s.Spec.Replicas, 1)
+	st := s.Status
+	if st.Replicas != want || st.UpdatedReplicas != want || st.ReadyReplicas != want || st.CurrentRevision != st.UpdateRevision {
+		return fmt.Sprintf("StatefulSet %s has %d pods, %d updated and %d ready, of %d", s.Name, st.Replicas, st.UpdatedReplicas, st.ReadyReplicas, want)
 	}
 	return ""
 }
