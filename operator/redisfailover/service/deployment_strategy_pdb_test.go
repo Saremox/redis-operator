@@ -1,6 +1,7 @@
 package service_test
 
 import (
+	"errors"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -139,6 +140,33 @@ func TestSentinelPodDisruptionBudgetMinAvailable(t *testing.T) {
 			if assert.NotNil(gotMinAvailable) {
 				assert.Equal(test.expected, *gotMinAvailable)
 			}
+		})
+	}
+}
+
+func TestEnsurePodDisruptionBudgetError(t *testing.T) {
+	tests := []struct {
+		name   string
+		ensure func(*rfservice.RedisFailoverKubeClient) error
+	}{
+		{name: "sentinel", ensure: func(c *rfservice.RedisFailoverKubeClient) error {
+			return c.EnsureSentinelDeployment(generateRF(), nil, []metav1.OwnerReference{})
+		}},
+		{name: "redis", ensure: func(c *rfservice.RedisFailoverKubeClient) error {
+			return c.EnsureRedisStatefulset(generateRF(), nil, []metav1.OwnerReference{})
+		}},
+	}
+
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			wantErr := errors.New("pdb failed")
+			ms := &mK8SService.Services{}
+			ms.On("CreateOrUpdatePodDisruptionBudget", namespace, mock.Anything).Once().Return(wantErr)
+
+			err := test.ensure(rfservice.NewRedisFailoverKubeClient(ms, log.Dummy, metrics.Dummy))
+
+			require.ErrorIs(t, err, wantErr)
+			ms.AssertExpectations(t)
 		})
 	}
 }
