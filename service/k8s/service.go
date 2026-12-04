@@ -11,6 +11,7 @@ import (
 
 	"github.com/saremox/redis-operator/log"
 	"github.com/saremox/redis-operator/metrics"
+	"github.com/saremox/redis-operator/operator/redisfailover/util"
 )
 
 // Service the Service service that knows how to interact with k8s to manage them.
@@ -94,6 +95,16 @@ func (s *ServiceService) CreateOrUpdateService(namespace string, service *corev1
 	// changed after the read.
 	service.ResourceVersion = storedService.ResourceVersion
 	mergeImmutableServiceFields(storedService, service)
+	// Cloud load balancer controllers, Argo CD, external-dns and admission
+	// webhooks add their own labels and annotations. Without the merge, each
+	// reconcile removes them and the other tool adds them again. The cost: a
+	// key removed from the RedisFailover stays on the Service.
+	if len(storedService.Labels) != 0 {
+		service.Labels = util.MergeLabels(storedService.Labels, service.Labels)
+	}
+	if len(storedService.Annotations) != 0 {
+		service.Annotations = util.MergeAnnotations(storedService.Annotations, service.Annotations)
+	}
 
 	if serviceUpToDate(storedService, service) {
 		s.logger.WithField("namespace", namespace).WithField("serviceName", service.Name).Debugf("service already up to date, skipping update")
@@ -105,7 +116,7 @@ func (s *ServiceService) CreateOrUpdateService(namespace string, service *corev1
 
 // mergeImmutableServiceFields copies server-assigned immutable fields from the
 // stored Service into the desired Service so that update calls do not drop them.
-// The operator still controls labels, selectors, annotations, and desired ports.
+// The operator still controls selectors and desired ports.
 func mergeImmutableServiceFields(stored, desired *corev1.Service) {
 	if desired.Spec.ClusterIP == "" {
 		desired.Spec.ClusterIP = stored.Spec.ClusterIP

@@ -291,10 +291,12 @@ func TestServiceServiceObjectUpToDate(t *testing.T) {
 	testns := "testns"
 
 	tests := []struct {
-		name          string
-		stored        *corev1.Service
-		desired       *corev1.Service
-		expectUpdates int
+		name              string
+		stored            *corev1.Service
+		desired           *corev1.Service
+		expectUpdates     int
+		expectLabels      map[string]string
+		expectAnnotations map[string]string
 	}{
 		{
 			name:          "identical desired is a no-op",
@@ -321,14 +323,21 @@ func TestServiceServiceObjectUpToDate(t *testing.T) {
 			expectUpdates: 1,
 		},
 		{
-			name: "an annotation change still triggers an update",
-			stored: func() *corev1.Service {
-				s := realisticService("test")
-				s.Annotations = map[string]string{"prometheus.io/scrape": "true"}
-				return s
-			}(),
+			name:          "labels and annotations that another tool added do not trigger an update",
+			stored:        serviceWithMeta(realisticService("test"), map[string]string{"argocd.argoproj.io/instance": "redis"}, map[string]string{"external-dns.alpha.kubernetes.io/hostname": "redis.example.com"}),
 			desired:       realisticService("test"),
+			expectUpdates: 0,
+		},
+		{
+			name:          "an annotation change still triggers an update and keeps the external keys",
+			stored:        serviceWithMeta(realisticService("test"), map[string]string{"argocd.argoproj.io/instance": "redis"}, map[string]string{"external-dns.alpha.kubernetes.io/hostname": "redis.example.com", "prometheus.io/scrape": "false"}),
+			desired:       serviceWithMeta(realisticService("test"), nil, map[string]string{"prometheus.io/scrape": "true"}),
 			expectUpdates: 1,
+			expectLabels:  map[string]string{"app.kubernetes.io/name": "test", "argocd.argoproj.io/instance": "redis"},
+			expectAnnotations: map[string]string{
+				"external-dns.alpha.kubernetes.io/hostname": "redis.example.com",
+				"prometheus.io/scrape":                      "true",
+			},
 		},
 	}
 
@@ -350,8 +359,25 @@ func TestServiceServiceObjectUpToDate(t *testing.T) {
 				}
 			}
 			assert.Equal(test.expectUpdates, updates)
+
+			if test.expectLabels != nil || test.expectAnnotations != nil {
+				got, err := mcli.CoreV1().Services(testns).Get(context.TODO(), stored.Name, metav1.GetOptions{})
+				require.NoError(t, err)
+				assert.Equal(test.expectLabels, got.Labels)
+				assert.Equal(test.expectAnnotations, got.Annotations)
+			}
 		})
 	}
+}
+
+// serviceWithMeta returns a copy of s with extra labels and the given annotations.
+func serviceWithMeta(s *corev1.Service, labels, annotations map[string]string) *corev1.Service {
+	s = s.DeepCopy()
+	for k, v := range labels {
+		s.Labels[k] = v
+	}
+	s.Annotations = annotations
+	return s
 }
 
 func TestServiceServiceCreateOrUpdateServiceGetError(t *testing.T) {
