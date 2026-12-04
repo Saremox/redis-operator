@@ -133,6 +133,9 @@ With the Helm chart, set the flags in `image.cli_args`. The chart sets `--listen
 | `--k8s-cli-burstable-limit` | `100` | The number of requests that the Kubernetes client can send at once without a delay. After such a burst, the client sends at the rate of `--k8s-cli-qps-limit`. With `--k8s-cli-qps-limit` above 0, a value of 0 or less stops the operator at start. |
 | `--k8s-cli-qps-limit` | `100` | The maximum mean number of requests in each second that the Kubernetes client sends. The client delays the requests above this rate. A value of 0 gives 5 requests in each second for each API group. A negative value disables the limit. |
 | `--kubeconfig` | `$HOME/.kube/config` | The kubeconfig file. The operator reads it only with `--development`. |
+| `--leader-election-lease-duration` | `15s` | The time that the other operator replicas wait before they take the lease from a leader that stopped. A longer time tolerates a slow API server but gives a longer stop when the leader fails. It must be greater than `--leader-election-renew-deadline`, or the operator stops at start. |
+| `--leader-election-renew-deadline` | `10s` | The time that the leader tries to renew the lease. After this time, the leader stops and the operator process exits. It must be greater than 1.2 times `--leader-election-retry-period`, or the operator stops at start. |
+| `--leader-election-retry-period` | `2s` | The time between two attempts to get or renew the lease. |
 | `--listen-address` | `:9710` | The address of the HTTP server for the metrics. |
 | `--log-level` | `info` | The log level: `panic`, `fatal`, `error`, `warn`, `info`, `debug` or `trace`. The operator ignores the case and also accepts `warning`. With another value, the operator stops at start with exit code 1. |
 | `--metrics-path` | `/metrics` | The HTTP path of the metrics. |

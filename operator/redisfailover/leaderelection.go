@@ -1,6 +1,7 @@
 package redisfailover
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -17,10 +18,12 @@ import (
 	"github.com/saremox/redis-operator/log"
 )
 
+// The defaults of the leader election timings. A zero value in Config gives
+// the default.
 const (
-	leaseDuration = 15 * time.Second
-	renewDeadline = 10 * time.Second
-	retryPeriod   = 2 * time.Second
+	DefaultLeaderElectionLeaseDuration = 15 * time.Second
+	DefaultLeaderElectionRenewDeadline = 10 * time.Second
+	DefaultLeaderElectionRetryPeriod   = 2 * time.Second
 )
 
 var (
@@ -39,12 +42,26 @@ type leaseRunner struct {
 	logger                                    log.Logger
 }
 
-func newLeaseRunner(key, namespace string, k8scli kubernetes.Interface, logger log.Logger) (*leaseRunner, error) {
+func newLeaseRunner(key, namespace string, cfg Config, k8scli kubernetes.Interface, logger log.Logger) (*leaseRunner, error) {
 	if namespace == "" {
 		return nil, fmt.Errorf("running in leader election mode requires the namespace running")
 	}
 	if key == "" {
 		return nil, fmt.Errorf("running in leader election mode requires a key for identification the different instances")
+	}
+	leaseDuration := cmp.Or(cfg.LeaderElectionLeaseDuration, DefaultLeaderElectionLeaseDuration)
+	renewDeadline := cmp.Or(cfg.LeaderElectionRenewDeadline, DefaultLeaderElectionRenewDeadline)
+	retryPeriod := cmp.Or(cfg.LeaderElectionRetryPeriod, DefaultLeaderElectionRetryPeriod)
+	// client-go panics in RunOrDie with these timings, and only after the
+	// operator has started.
+	if retryPeriod < 0 {
+		return nil, fmt.Errorf("leader election retry period (%s) must be positive", retryPeriod)
+	}
+	if renewDeadline <= time.Duration(leaderelection.JitterFactor*float64(retryPeriod)) {
+		return nil, fmt.Errorf("leader election renew deadline (%s) must be greater than %v times the retry period (%s)", renewDeadline, leaderelection.JitterFactor, retryPeriod)
+	}
+	if leaseDuration <= renewDeadline {
+		return nil, fmt.Errorf("leader election lease duration (%s) must be greater than the renew deadline (%s)", leaseDuration, renewDeadline)
 	}
 	host, err := hostname()
 	if err != nil {
