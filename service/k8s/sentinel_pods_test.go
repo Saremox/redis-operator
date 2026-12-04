@@ -62,3 +62,14 @@ func TestGetSentinelPods(t *testing.T) {
 		assert.True(t, kubeerrors.IsNotFound(err))
 	})
 }
+
+func TestDeleteStatefulSet(t *testing.T) {
+	sts := &appsv1.StatefulSet{ObjectMeta: metav1.ObjectMeta{Name: "rfs-rf", Namespace: "testns"}}
+	mcli := kubernetes.NewClientset(sts)
+	service := k8s.NewStatefulSetService(mcli, log.Dummy, metrics.Dummy)
+
+	require.NoError(t, service.DeleteStatefulSet("testns", "rfs-rf"))
+	err := service.DeleteStatefulSet("testns", "rfs-rf")
+	assert.True(t, kubeerrors.IsNotFound(err))
+	assert.ErrorContains(t, err, "delete statefulset testns/rfs-rf")
+}

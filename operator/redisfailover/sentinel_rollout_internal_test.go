@@ -23,6 +23,7 @@ import (
 	redisfailoverv1 "github.com/saremox/redis-operator/api/redisfailover/v1"
 	"github.com/saremox/redis-operator/log"
 	"github.com/saremox/redis-operator/metrics"
+	mK8SService "github.com/saremox/redis-operator/mocks/service/k8s"
 	rfservice "github.com/saremox/redis-operator/operator/redisfailover/service"
 	"github.com/saremox/redis-operator/service/k8s"
 )
@@ -441,4 +442,50 @@ func TestSentinelStatefulSetRolloutReason(t *testing.T) {
 	rf.Spec.Sentinel.Replicas = 3
 	assert.Empty(t, sentinelMoveReason(rf, ptr.To[int32](3)))
 	assert.Equal(t, "1 of 3 Sentinels run in the new workload, the others still move", sentinelMoveReason(rf, ptr.To[int32](1)))
+}
+
+// TestSentinelWorkloadRollout checks that the rollout wait reads the workload
+// that sentinel.workload names.
+func TestSentinelWorkloadRollout(t *testing.T) {
+	sts := &appsv1.StatefulSet{
+		ObjectMeta: metav1.ObjectMeta{Name: "rfs-test", UID: "sts-uid", Generation: 1},
+		Spec:       appsv1.StatefulSetSpec{Replicas: ptr.To[int32](3)},
+		Status:     appsv1.StatefulSetStatus{ObservedGeneration: 1, Replicas: 3, UpdatedReplicas: 3, ReadyReplicas: 3},
+	}
+	moving := sts.DeepCopy()
+	moving.Spec.Replicas = ptr.To[int32](1)
+	moving.Status.Replicas, moving.Status.UpdatedReplicas, moving.Status.ReadyReplicas = 1, 1, 1
+	tests := []struct {
+		name       string
+		workload   redisfailoverv1.SentinelWorkload
+		sts        *appsv1.StatefulSet
+		err        error
+		wantReason string
+		wantErr    bool
+	}{
+		{name: "a finished StatefulSet", workload: redisfailoverv1.SentinelWorkloadStatefulSet, sts: sts},
+		{name: "Sentinels still move", workload: redisfailoverv1.SentinelWorkloadStatefulSet, sts: moving, wantReason: "1 of 3 Sentinels run in the new workload, the others still move"},
+		{name: "the StatefulSet read fails", workload: redisfailoverv1.SentinelWorkloadStatefulSet, err: errors.New("boom"), wantErr: true},
+		{name: "the Deployment read fails", err: errors.New("boom"), wantErr: true},
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			rf := &redisfailoverv1.RedisFailover{ObjectMeta: metav1.ObjectMeta{Name: "test", Namespace: "testns"}}
+			rf.Spec.Sentinel.Replicas = 3
+			rf.Spec.Sentinel.Workload = test.workload
+			mk := &mK8SService.Services{}
+			mk.On("GetStatefulSet", "testns", "rfs-test").Maybe().Return(test.sts, test.err)
+			mk.On("GetDeployment", "testns", "rfs-test").Maybe().Return(nil, test.err)
+			h := &RedisFailoverHandler{k8sservice: mk}
+
+			reason, uid, err := h.sentinelWorkloadRollout(rf)
+			if test.wantErr {
+				require.Error(t, err)
+				return
+			}
+			require.NoError(t, err)
+			assert.Equal(t, test.wantReason, reason)
+			assert.Equal(t, types.UID("sts-uid/1"), uid)
+		})
+	}
 }

@@ -276,3 +276,15 @@ func TestGetFailoverTimeout(t *testing.T) {
 		})
 	}
 }
+
+func TestSentinelStatefulSet(t *testing.T) {
+	for workload, want := range map[SentinelWorkload]bool{
+		"":                          false,
+		SentinelWorkloadDeployment:  false,
+		SentinelWorkloadStatefulSet: true,
+	} {
+		rf := &RedisFailover{}
+		rf.Spec.Sentinel.Workload = workload
+		assert.Equal(t, want, rf.SentinelStatefulSet(), "workload %q", workload)
+	}
+}
