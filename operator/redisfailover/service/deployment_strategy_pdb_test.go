@@ -152,7 +152,7 @@ func TestEnsurePodDisruptionBudgetError(t *testing.T) {
 		ensure func(*rfservice.RedisFailoverKubeClient) error
 	}{
 		{name: "sentinel", ensure: func(c *rfservice.RedisFailoverKubeClient) error {
-			return c.EnsureSentinelDeployment(generateRF(), nil, []metav1.OwnerReference{})
+			return c.EnsureSentinelWorkload(generateRF(), nil, []metav1.OwnerReference{})
 		}},
 		{name: "redis", ensure: func(c *rfservice.RedisFailoverKubeClient) error {
 			return c.EnsureRedisStatefulset(generateRF(), nil, []metav1.OwnerReference{})

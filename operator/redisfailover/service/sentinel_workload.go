@@ -160,45 +160,12 @@ func (r *RedisFailoverKubeClient) ensureSentinelWorkload(rf *redisfailoverv1.Red
 	if err != nil {
 		return err
 	}
-	want := rf.Spec.Sentinel.Replicas
-	wantStatefulSet := rf.SentinelStatefulSet()
-
-	var old *int32
-	var current int32
-	oldExists := false
-	switch {
-	case wantStatefulSet && w.deployment != nil:
-		old, oldExists = ptr.To(ptr.Deref(w.deployment.Spec.Replicas, 1)), true
-	case !wantStatefulSet && w.statefulSet != nil:
-		old, oldExists = ptr.To(ptr.Deref(w.statefulSet.Spec.Replicas, 1)), true
-	}
-	switch {
-	case wantStatefulSet && w.statefulSet != nil:
-		current = ptr.Deref(w.statefulSet.Spec.Replicas, 1)
-	case !wantStatefulSet && w.deployment != nil:
-		current = ptr.Deref(w.deployment.Spec.Replicas, 1)
-	}
-	settled := false
-	if oldExists {
-		pods, err := r.K8SService.GetSentinelPods(rf.Namespace, GetSentinelName(rf))
-		if err != nil {
-			return err
-		}
-		settled = sentinelsSettled(w, pods.Items, want)
-		if settled {
-			settled, err = r.noRedisPodTerminates(rf)
-			if err != nil {
-				return err
-			}
-		}
-	}
-	oldReplicas, newReplicas := sentinelReplicas(want, old, current, settled)
-	logger := r.logger.WithField("redisfailover", rf.Name).WithField("namespace", rf.Namespace)
-	if oldExists && oldReplicas < *old {
-		logger.Infof("Move one Sentinel to the new workload: %d Sentinels stay in the old workload", oldReplicas)
+	oldReplicas, newReplicas, err := r.sentinelMove(rf, w)
+	if err != nil {
+		return err
 	}
 
-	if wantStatefulSet {
+	if rf.SentinelStatefulSet() {
 		if err := r.ensureSentinelHeadlessService(rf, labels, ownerRefs); err != nil {
 			return err
 		}
@@ -235,6 +202,52 @@ func (r *RedisFailoverKubeClient) noRedisPodTerminates(rf *redisfailoverv1.Redis
 		}
 	}
 	return true, nil
+}
+
+// sentinelMove returns the replicas of the old and of the new Sentinel
+// workload for this reconcile.
+func (r *RedisFailoverKubeClient) sentinelMove(rf *redisfailoverv1.RedisFailover, w sentinelWorkloads) (oldReplicas, newReplicas int32, err error) {
+	want := rf.Spec.Sentinel.Replicas
+	oldW, newW := w.deploymentReplicas(), w.statefulSetReplicas()
+	if !rf.SentinelStatefulSet() {
+		oldW, newW = newW, oldW
+	}
+	settled := false
+	if oldW != nil {
+		pods, err := r.K8SService.GetSentinelPods(rf.Namespace, GetSentinelName(rf))
+		if err != nil {
+			return 0, 0, err
+		}
+		if settled = sentinelsSettled(w, pods.Items, want); settled {
+			if settled, err = r.noRedisPodTerminates(rf); err != nil {
+				return 0, 0, err
+			}
+		}
+	}
+	oldReplicas, newReplicas = sentinelReplicas(want, oldW, ptr.Deref(newW, 0), settled)
+	if oldW != nil && oldReplicas < *oldW {
+		r.logger.WithField("redisfailover", rf.Name).WithField("namespace", rf.Namespace).
+			Infof("Move one Sentinel to the new workload: %d Sentinels stay in the old workload", oldReplicas)
+	}
+	return oldReplicas, newReplicas, nil
+}
+
+// deploymentReplicas returns the spec replicas of the Deployment, or nil
+// without a Deployment.
+func (w sentinelWorkloads) deploymentReplicas() *int32 {
+	if w.deployment == nil {
+		return nil
+	}
+	return ptr.To(ptr.Deref(w.deployment.Spec.Replicas, 1))
+}
+
+// statefulSetReplicas returns the spec replicas of the StatefulSet, or nil
+// without a StatefulSet.
+func (w sentinelWorkloads) statefulSetReplicas() *int32 {
+	if w.statefulSet == nil {
+		return nil
+	}
+	return ptr.To(ptr.Deref(w.statefulSet.Spec.Replicas, 1))
 }
 
 // ensureOldSentinelDeployment scales the old Sentinel Deployment to replicas,
