@@ -134,6 +134,9 @@ func TestEnsureSentinelWorkloadMovesOneSentinel(t *testing.T) {
 			owners := []metav1.OwnerReference{*metav1.NewControllerRef(rf, redisfailoverv1.VersionKind(redisfailoverv1.RFKind))}
 			meta := metav1.ObjectMeta{Name: GetSentinelName(rf), Namespace: rf.Namespace, OwnerReferences: owners}
 
+			// The stored workloads run an old image. Only the new workload
+			// gets the image of the spec.
+			stored := corev1.PodTemplateSpec{Spec: corev1.PodSpec{Containers: []corev1.Container{{Image: "stored"}}}}
 			ms := &mK8SService.Services{}
 			var pods []corev1.Pod
 			if test.deployment != nil {
@@ -142,7 +145,7 @@ func TestEnsureSentinelWorkloadMovesOneSentinel(t *testing.T) {
 				if test.ownerless {
 					dMeta.OwnerReferences = nil
 				}
-				ms.On("GetDeployment", rf.Namespace, meta.Name).Return(&appsv1.Deployment{ObjectMeta: dMeta, Spec: appsv1.DeploymentSpec{Replicas: &n}, Status: appsv1.DeploymentStatus{Replicas: n, ReadyReplicas: n}}, nil)
+				ms.On("GetDeployment", rf.Namespace, meta.Name).Return(&appsv1.Deployment{ObjectMeta: dMeta, Spec: appsv1.DeploymentSpec{Replicas: &n, Template: stored}, Status: appsv1.DeploymentStatus{Replicas: n, ReadyReplicas: n}}, nil)
 				for range n {
 					pods = append(pods, readyPod("d"))
 				}
@@ -151,7 +154,7 @@ func TestEnsureSentinelWorkloadMovesOneSentinel(t *testing.T) {
 			}
 			if test.statefulSet != nil {
 				n := *test.statefulSet
-				ms.On("GetStatefulSet", rf.Namespace, meta.Name).Return(&appsv1.StatefulSet{ObjectMeta: meta, Spec: appsv1.StatefulSetSpec{Replicas: &n}, Status: appsv1.StatefulSetStatus{Replicas: n, ReadyReplicas: n}}, nil)
+				ms.On("GetStatefulSet", rf.Namespace, meta.Name).Return(&appsv1.StatefulSet{ObjectMeta: meta, Spec: appsv1.StatefulSetSpec{Replicas: &n, Template: stored}, Status: appsv1.StatefulSetStatus{Replicas: n, ReadyReplicas: n}}, nil)
 				for range n {
 					pods = append(pods, readyPod("s"))
 				}
@@ -171,11 +174,18 @@ func TestEnsureSentinelWorkloadMovesOneSentinel(t *testing.T) {
 			ms.On("GetService", rf.Namespace, GetSentinelHeadlessName(rf)).Maybe().Return(&corev1.Service{ObjectMeta: metav1.ObjectMeta{OwnerReferences: owners}}, nil)
 
 			var gotDeployment, gotStatefulSet int32 = -1, -1
+			var deploymentImage, statefulSetImage string
 			ms.On("CreateOrUpdateDeployment", rf.Namespace, mock.Anything).Maybe().Run(func(args mock.Arguments) {
-				gotDeployment = *args.Get(1).(*appsv1.Deployment).Spec.Replicas
+				d := args.Get(1).(*appsv1.Deployment)
+				gotDeployment = *d.Spec.Replicas
+				deploymentImage = d.Spec.Template.Spec.Containers[0].Image
+				assert.Equal(t, owners, d.OwnerReferences)
 			}).Return(nil)
 			ms.On("CreateOrUpdateStatefulSet", rf.Namespace, mock.Anything).Maybe().Run(func(args mock.Arguments) {
-				gotStatefulSet = *args.Get(1).(*appsv1.StatefulSet).Spec.Replicas
+				s := args.Get(1).(*appsv1.StatefulSet)
+				gotStatefulSet = *s.Spec.Replicas
+				statefulSetImage = s.Spec.Template.Spec.Containers[0].Image
+				assert.Equal(t, owners, s.OwnerReferences)
 			}).Return(nil)
 			ms.On("DeleteDeployment", rf.Namespace, meta.Name).Maybe().Run(func(mock.Arguments) { gotDeployment = -2 }).Return(nil)
 			ms.On("DeleteStatefulSet", rf.Namespace, meta.Name).Maybe().Run(func(mock.Arguments) { gotStatefulSet = -2 }).Return(nil)
@@ -186,6 +196,14 @@ func TestEnsureSentinelWorkloadMovesOneSentinel(t *testing.T) {
 
 			assert.Equal(t, test.wantDeployment, gotDeployment, "Deployment")
 			assert.Equal(t, test.wantStatefulSet, gotStatefulSet, "StatefulSet")
+			oldImage, newImage := deploymentImage, statefulSetImage
+			if !rf.SentinelStatefulSet() {
+				oldImage, newImage = newImage, oldImage
+			}
+			if oldImage != "" {
+				assert.Equal(t, "stored", oldImage, "the old workload keeps its template")
+			}
+			assert.Equal(t, rf.Spec.Sentinel.Image, newImage, "the new workload gets the template of the spec")
 			if test.wantStatefulSet == -2 {
 				ms.AssertCalled(t, "DeleteService", rf.Namespace, GetSentinelHeadlessName(rf))
 			}

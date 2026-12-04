@@ -169,7 +169,7 @@ func (r *RedisFailoverKubeClient) ensureSentinelWorkload(rf *redisfailoverv1.Red
 		if err := r.ensureSentinelHeadlessService(rf, labels, ownerRefs); err != nil {
 			return err
 		}
-		if err := r.ensureOldSentinelDeployment(rf, labels, ownerRefs, w.deployment, oldReplicas); err != nil {
+		if err := r.ensureOldSentinelDeployment(rf, ownerRefs, w.deployment, oldReplicas); err != nil {
 			return err
 		}
 		s := generateSentinelStatefulSet(rf, labels, ownerRefs, newReplicas)
@@ -178,7 +178,7 @@ func (r *RedisFailoverKubeClient) ensureSentinelWorkload(rf *redisfailoverv1.Red
 		return err
 	}
 
-	if err := r.ensureOldSentinelStatefulSet(rf, labels, ownerRefs, w.statefulSet, oldReplicas); err != nil {
+	if err := r.ensureOldSentinelStatefulSet(rf, ownerRefs, w.statefulSet, oldReplicas); err != nil {
 		return err
 	}
 	d := generateSentinelDeployment(rf, labels, ownerRefs)
@@ -251,15 +251,18 @@ func (w sentinelWorkloads) statefulSetReplicas() *int32 {
 }
 
 // ensureOldSentinelDeployment scales the old Sentinel Deployment to replicas,
-// or deletes it when it has no pod left.
-func (r *RedisFailoverKubeClient) ensureOldSentinelDeployment(rf *redisfailoverv1.RedisFailover, labels map[string]string, ownerRefs []metav1.OwnerReference, stored *appsv1.Deployment, replicas int32) error {
+// or deletes it when it has no pod left. It keeps the stored pod template and
+// strategy: a rollout of the old workload during the move could stop more
+// Sentinels than the move allows.
+func (r *RedisFailoverKubeClient) ensureOldSentinelDeployment(rf *redisfailoverv1.RedisFailover, ownerRefs []metav1.OwnerReference, stored *appsv1.Deployment, replicas int32) error {
 	if stored == nil {
 		return nil
 	}
 	if replicas == 0 && stored.Status.Replicas == 0 {
 		return r.K8SService.DeleteDeployment(rf.Namespace, stored.Name)
 	}
-	d := generateSentinelDeployment(rf, labels, ownerRefs)
+	d := stored.DeepCopy()
+	d.OwnerReferences = ownerRefs
 	d.Spec.Replicas = &replicas
 	err := r.K8SService.CreateOrUpdateDeployment(rf.Namespace, d)
 	r.setEnsureOperationMetrics(d.Namespace, d.Name, "Deployment", rf.Name, err)
@@ -268,7 +271,8 @@ func (r *RedisFailoverKubeClient) ensureOldSentinelDeployment(rf *redisfailoverv
 
 // ensureOldSentinelStatefulSet scales the old Sentinel StatefulSet to
 // replicas, or deletes it and its headless Service when it has no pod left.
-func (r *RedisFailoverKubeClient) ensureOldSentinelStatefulSet(rf *redisfailoverv1.RedisFailover, labels map[string]string, ownerRefs []metav1.OwnerReference, stored *appsv1.StatefulSet, replicas int32) error {
+// Like ensureOldSentinelDeployment, it keeps the stored pod template.
+func (r *RedisFailoverKubeClient) ensureOldSentinelStatefulSet(rf *redisfailoverv1.RedisFailover, ownerRefs []metav1.OwnerReference, stored *appsv1.StatefulSet, replicas int32) error {
 	if stored == nil {
 		return nil
 	}
@@ -278,7 +282,9 @@ func (r *RedisFailoverKubeClient) ensureOldSentinelStatefulSet(rf *redisfailover
 		}
 		return r.deleteSentinelHeadlessService(rf)
 	}
-	s := generateSentinelStatefulSet(rf, labels, ownerRefs, replicas)
+	s := stored.DeepCopy()
+	s.OwnerReferences = ownerRefs
+	s.Spec.Replicas = &replicas
 	err := r.K8SService.CreateOrUpdateStatefulSet(rf.Namespace, s)
 	r.setEnsureOperationMetrics(s.Namespace, s.Name, "StatefulSet", rf.Name, err)
 	return err
