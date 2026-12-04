@@ -25,7 +25,9 @@ spec:
         maxUnavailable: 1
 ```
 
-The `PodDisruptionBudget` `minAvailable` for each component defaults to `2`, or to `1` when the `replicas` of that component is `2` or less.
+The `PodDisruptionBudget` `minAvailable` of the Redis pods defaults to `2`.
+For the Sentinel pods, it defaults to the Sentinel quorum, `replicas/2+1`, so that a node drain leaves enough Sentinels to start a failover.
+For both components, it is `1` when the `replicas` of that component is `2` or less.
 To change it, set `redis.podDisruptionBudgetMinAvailable` or `sentinel.podDisruptionBudgetMinAvailable` to an integer or to a percentage string such as `"60%"`.
 
 ## Persistence

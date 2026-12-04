@@ -103,11 +103,17 @@ func TestPodDisruptionBudgetMinAvailableOverride(t *testing.T) {
 func TestSentinelPodDisruptionBudgetMinAvailable(t *testing.T) {
 	tests := []struct {
 		name     string
+		replicas int32
 		override *intstr.IntOrString
 		expected intstr.IntOrString
 	}{
-		{name: "defaults from the sentinel replicas, not the redis ones", expected: intstr.FromInt(1)},
-		{name: "explicit override wins", override: new(intstr.FromString("60%")), expected: intstr.FromString("60%")},
+		{name: "defaults from the sentinel replicas, not the redis ones", replicas: 2, expected: intstr.FromInt(1)},
+		{name: "one replica", replicas: 1, expected: intstr.FromInt(1)},
+		{name: "quorum of 3 replicas", replicas: 3, expected: intstr.FromInt(2)},
+		{name: "quorum of 4 replicas", replicas: 4, expected: intstr.FromInt(3)},
+		{name: "quorum of 5 replicas", replicas: 5, expected: intstr.FromInt(3)},
+		{name: "quorum of 7 replicas", replicas: 7, expected: intstr.FromInt(4)},
+		{name: "explicit override wins", replicas: 5, override: new(intstr.FromString("60%")), expected: intstr.FromString("60%")},
 	}
 
 	for _, test := range tests {
@@ -116,7 +122,7 @@ func TestSentinelPodDisruptionBudgetMinAvailable(t *testing.T) {
 
 			rf := generateRF()
 			rf.Spec.Redis.Replicas = 5
-			rf.Spec.Sentinel.Replicas = 2
+			rf.Spec.Sentinel.Replicas = test.replicas
 			rf.Spec.Sentinel.PodDisruptionBudgetMinAvailable = test.override
 
 			var gotMinAvailable *intstr.IntOrString

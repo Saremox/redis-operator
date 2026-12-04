@@ -370,8 +370,8 @@ type SentinelSettings struct {
 	// Kubernetes default RollingUpdate strategy.
 	Strategy appsv1.DeploymentStrategy `json:"strategy,omitempty"`
 	// PodDisruptionBudgetMinAvailable overrides the PodDisruptionBudget
-	// minAvailable for the sentinel pods. Defaults to 2 (or 1 when sentinel
-	// replicas <= 2).
+	// minAvailable for the sentinel pods. Defaults to the Sentinel quorum,
+	// replicas/2+1 (or 1 when sentinel replicas <= 2).
 	PodDisruptionBudgetMinAvailable *intstr.IntOrString `json:"podDisruptionBudgetMinAvailable,omitempty"`
 }
 
