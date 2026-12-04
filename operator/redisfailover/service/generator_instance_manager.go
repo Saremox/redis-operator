@@ -10,6 +10,7 @@ import (
 	"k8s.io/apimachinery/pkg/util/intstr"
 
 	redisfailoverv1 "github.com/saremox/redis-operator/api/redisfailover/v1"
+	"github.com/saremox/redis-operator/version"
 )
 
 // This file holds what this fork adds to the Redis pods of upstream
@@ -33,11 +34,11 @@ const (
 )
 
 // instanceManagerEnabled reports whether the Redis pods run the instance
-// manager. Since 4.0.0 this fork always runs it, and it removed the probes
-// that do not need it. The function stays, so that each place which depends on
-// the manager names it.
-func instanceManagerEnabled(_ *redisfailoverv1.RedisFailover) bool {
-	return true
+// manager. A custom redis.command replaces the manager in the Redis container,
+// so nothing would serve the HTTP probes. Such a pod keeps the exec probes and
+// the rdb-tempfile-cleanup init container.
+func instanceManagerEnabled(rf *redisfailoverv1.RedisFailover) bool {
+	return len(rf.Spec.Redis.Command) == 0
 }
 
 // operatorImageVar holds the image of the operator itself, and
@@ -78,7 +79,12 @@ func getInstanceManagerImage(rf *redisfailoverv1.RedisFailover) string {
 	if image := os.Getenv(operatorImageVar); image != "" {
 		return image
 	}
-	return redisfailoverv1.DefaultInstanceManagerImage
+	return defaultInstanceManagerImage()
+}
+
+// defaultInstanceManagerImage is the release image of this operator build.
+func defaultInstanceManagerImage() string {
+	return redisfailoverv1.DefaultInstanceManagerRepository + ":" + version.Version
 }
 
 // instanceManagerPort is the container port of the health server.
