@@ -22,21 +22,23 @@ func TestSentinelReplicas(t *testing.T) {
 	tests := []struct {
 		name             string
 		want             int32
+		current          int32
 		old              *int32
 		settled          bool
 		wantOld, wantNew int32
 	}{
 		{name: "no old workload", want: 3, wantOld: 0, wantNew: 3},
-		{name: "a move starts when the Sentinels are settled", want: 3, old: ptr.To[int32](3), settled: true, wantOld: 2, wantNew: 1},
-		{name: "no move while the Sentinels are not settled", want: 3, old: ptr.To[int32](2), wantOld: 2, wantNew: 1},
-		{name: "the last move", want: 3, old: ptr.To[int32](1), settled: true, wantOld: 0, wantNew: 3},
+		{name: "a move starts when the Sentinels are settled", want: 3, old: ptr.To[int32](3), current: 0, settled: true, wantOld: 2, wantNew: 1},
+		{name: "no move while the Sentinels are not settled", want: 3, old: ptr.To[int32](2), current: 1, wantOld: 2, wantNew: 1},
+		{name: "the last move", want: 3, old: ptr.To[int32](1), current: 2, settled: true, wantOld: 0, wantNew: 3},
 		{name: "the old workload is empty", want: 3, old: ptr.To[int32](0), settled: true, wantOld: 0, wantNew: 3},
 		{name: "fewer replicas than the old workload has", want: 2, old: ptr.To[int32](3), wantOld: 2, wantNew: 0},
+		{name: "an old workload that comes back does not shrink the new one", want: 3, old: ptr.To[int32](3), current: 3, wantOld: 0, wantNew: 3},
 		{name: "more replicas than the old workload has", want: 5, old: ptr.To[int32](3), settled: true, wantOld: 2, wantNew: 3},
 	}
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
-			old, n := sentinelReplicas(test.want, test.old, test.settled)
+			old, n := sentinelReplicas(test.want, test.old, test.current, test.settled)
 			assert.Equal(t, test.wantOld, old)
 			assert.Equal(t, test.wantNew, n)
 			assert.Equal(t, test.want, old+n, "the number of Sentinels must stay at replicas")

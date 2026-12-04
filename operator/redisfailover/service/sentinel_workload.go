@@ -107,8 +107,10 @@ func notControlledByOther(obj metav1.Object, rf *redisfailoverv1.RedisFailover) 
 // sentinel.workload moves one Sentinel for each call, and only when settled
 // is true. The sum stays at sentinel.replicas, so the quorum does not change.
 // A move of all Sentinels at one time leaves no Sentinel that can fail over
-// until the operator configures the new ones.
-func sentinelReplicas(want int32, old *int32, settled bool) (oldReplicas, newReplicas int32) {
+// until the operator configures the new ones. The new workload never shrinks,
+// because its Sentinels are the configured ones when an old workload comes
+// back, for example from a restore.
+func sentinelReplicas(want int32, old *int32, current int32, settled bool) (oldReplicas, newReplicas int32) {
 	if old == nil {
 		return 0, want
 	}
@@ -116,7 +118,8 @@ func sentinelReplicas(want int32, old *int32, settled bool) (oldReplicas, newRep
 	if settled && oldReplicas > 0 {
 		oldReplicas--
 	}
-	return oldReplicas, want - oldReplicas
+	newReplicas = max(want-oldReplicas, min(current, want))
+	return want - newReplicas, newReplicas
 }
 
 // sentinelsSettled reports whether each Sentinel workload has the pods of its
@@ -161,12 +164,19 @@ func (r *RedisFailoverKubeClient) ensureSentinelWorkload(rf *redisfailoverv1.Red
 	wantStatefulSet := rf.SentinelStatefulSet()
 
 	var old *int32
+	var current int32
 	oldExists := false
 	switch {
 	case wantStatefulSet && w.deployment != nil:
 		old, oldExists = ptr.To(ptr.Deref(w.deployment.Spec.Replicas, 1)), true
 	case !wantStatefulSet && w.statefulSet != nil:
 		old, oldExists = ptr.To(ptr.Deref(w.statefulSet.Spec.Replicas, 1)), true
+	}
+	switch {
+	case wantStatefulSet && w.statefulSet != nil:
+		current = ptr.Deref(w.statefulSet.Spec.Replicas, 1)
+	case !wantStatefulSet && w.deployment != nil:
+		current = ptr.Deref(w.deployment.Spec.Replicas, 1)
 	}
 	settled := false
 	if oldExists {
@@ -182,7 +192,7 @@ func (r *RedisFailoverKubeClient) ensureSentinelWorkload(rf *redisfailoverv1.Red
 			}
 		}
 	}
-	oldReplicas, newReplicas := sentinelReplicas(want, old, settled)
+	oldReplicas, newReplicas := sentinelReplicas(want, old, current, settled)
 	logger := r.logger.WithField("redisfailover", rf.Name).WithField("namespace", rf.Namespace)
 	if oldExists && oldReplicas < *old {
 		logger.Infof("Move one Sentinel to the new workload: %d Sentinels stay in the old workload", oldReplicas)
