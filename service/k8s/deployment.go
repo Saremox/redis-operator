@@ -125,16 +125,10 @@ func (d *DeploymentService) GetSentinelPods(namespace, name string) (*corev1.Pod
 	if deployment, err = existing(deployment, err); err != nil {
 		return nil, fmt.Errorf("get deployment %s/%s: %w", namespace, name, err)
 	}
-	if deployment != nil && !redisFailoverWorkload(deployment) {
-		deployment = nil
-	}
 	statefulSet, err := d.kubeClient.AppsV1().StatefulSets(namespace).Get(context.TODO(), name, metav1.GetOptions{})
 	recordMetrics(namespace, "StatefulSet", name, "GET", ignoreNotFound(err), d.metrics)
 	if statefulSet, err = existing(statefulSet, err); err != nil {
 		return nil, fmt.Errorf("get statefulset %s/%s: %w", namespace, name, err)
-	}
-	if statefulSet != nil && !redisFailoverWorkload(statefulSet) {
-		statefulSet = nil
 	}
 	var selector *metav1.LabelSelector
 	switch {
@@ -160,20 +154,23 @@ func (d *DeploymentService) GetSentinelPods(namespace, name string) (*corev1.Pod
 	return pods, nil
 }
 
-// redisFailoverWorkload reports whether a RedisFailover or no controller
-// controls obj. Without a controller, the operator adopts the workload.
-func redisFailoverWorkload(obj metav1.Object) bool {
-	c := metav1.GetControllerOf(obj)
-	return c == nil || c.Kind == redisfailoverv1.RFKind
-}
-
 // existing returns nil and no error for a NotFound error, so that a missing
-// workload is not an error.
-func existing[T any](obj *T, err error) (*T, error) {
+// workload is not an error. It also returns nil for a workload of another
+// controller. Without a controller, the operator adopts the workload.
+func existing[T any, P interface {
+	*T
+	metav1.Object
+}](obj P, err error) (P, error) {
 	if errors.IsNotFound(err) {
 		return nil, nil
 	}
-	return obj, err
+	if err != nil {
+		return nil, err
+	}
+	if c := metav1.GetControllerOf(obj); c != nil && c.Kind != redisfailoverv1.RFKind {
+		return nil, nil
+	}
+	return obj, nil
 }
 
 func ignoreNotFound(err error) error {
