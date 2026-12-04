@@ -267,8 +267,8 @@ func TestUpdateRedisesPodsHoldsTheMaster(t *testing.T) {
 	}{
 		{name: "true", value: "true", action: rfservice.ResizeRecreate, held: true},
 		{name: "true with an in-place resize", value: "true", action: rfservice.ResizeWaiting},
-		{name: "false", value: "false", action: rfservice.ResizeWaiting},
-		{name: "yes", value: "yes", action: rfservice.ResizeWaiting},
+		{name: "false", value: "false", action: rfservice.ResizeRecreate},
+		{name: "yes", value: "yes", action: rfservice.ResizeRecreate},
 	}
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
@@ -279,8 +279,16 @@ func TestUpdateRedisesPodsHoldsTheMaster(t *testing.T) {
 			resize := func() {
 				rt.heal.On("ResizePodInPlace", rt.rf, "rfr-test-0", "new", rfservice.AutoscalerLimits{}).Once().Return(rfservice.ResizeResult{Action: test.action}, nil)
 			}
+			handover := func() {
+				rt.check.On("GetBestReplicaForPromotion", rt.rf).Once().Return(&rfservice.ReplicaInfo{IP: "10.0.0.2", PodName: "rfr-test-1", Synced: true}, nil)
+				rt.heal.On("HandOverMaster", "10.0.0.1", "10.0.0.2", rt.rf).Once().Return(rfservice.HandoverDone, nil)
+				rt.heal.On("PromoteBestReplica", "10.0.0.2", rt.rf).Once().Return(nil)
+			}
 			if !test.held {
 				resize()
+				if test.action == rfservice.ResizeRecreate {
+					handover()
+				}
 				assert.Empty(t, rt.update(""))
 				rt.heal.AssertExpectations(t)
 				return
@@ -297,9 +305,7 @@ func TestUpdateRedisesPodsHoldsTheMaster(t *testing.T) {
 			// Without the annotation, the master replacement continues.
 			delete(rt.rf.Annotations, holdMasterRolloutAnnotation)
 			resize()
-			rt.check.On("GetBestReplicaForPromotion", rt.rf).Once().Return(&rfservice.ReplicaInfo{IP: "10.0.0.2", PodName: "rfr-test-1", Synced: true}, nil)
-			rt.heal.On("HandOverMaster", "10.0.0.1", "10.0.0.2", rt.rf).Once().Return(rfservice.HandoverDone, nil)
-			rt.heal.On("PromoteBestReplica", "10.0.0.2", rt.rf).Once().Return(nil)
+			handover()
 			assert.Empty(t, rt.update(""))
 			rt.heal.AssertExpectations(t)
 		})
