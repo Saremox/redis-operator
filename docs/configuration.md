@@ -46,7 +46,7 @@ A move also waits while a Redis pod terminates, because the shutdown script of t
 
 A move stops one Sentinel before the operator configures its replacement. With `sentinel.replicas: 3` or more, the other Sentinels keep the quorum. With 2, no failover is possible until the new Sentinel is ready. With 1, no Sentinel runs for that time.
 
-The old workload keeps its pod template until the move ends. A change of other Sentinel fields, for example `sentinel.image`, in the same edit applies only to the new workload, so the old Sentinels do not restart during the move.
+The old workload keeps its pod template until the move ends. When the same edit changes other Sentinel fields, for example `sentinel.image`, only the new workload gets them. The old Sentinels do not restart during the move.
 
 The operator deletes the old workload when it has no pods. To go back, set `sentinel.workload: Deployment`. The operator then moves the Sentinels back in the same way. Change one RedisFailover at a time, and check that its state is `Healthy` before the next one.
 
