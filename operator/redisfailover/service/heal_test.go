@@ -2,6 +2,7 @@ package service_test
 
 import (
 	"errors"
+	"slices"
 	"testing"
 	"time"
 
@@ -597,72 +598,87 @@ func TestSetMasterOnAllSlaveAlreadyLabeled(t *testing.T) {
 }
 
 func TestSetExternalMasterOnAll(t *testing.T) {
+	replicaErr := errors.New("replicaof failed")
+	labelErr := errors.New("label failed")
 	tests := []struct {
-		name                  string
-		errorOnGetStatefulSet bool
-		errorOnMakeSlaveOf    bool
+		name string
+		// Labels of pod-0 and pod-1 before the call.
+		labels [2]map[string]string
+		// Errors of REPLICAOF and of the label update, per pod.
+		replicaErrs [2]error
+		labelErrs   [2]error
+		// Pods that get the slave label.
+		relabel     []string
+		disconnects []string
+		wantErrs    []error
 	}{
 		{
-			name: "makes all redis pods a slave of provided ip and port",
+			name:        "the old master gets the slave label and its clients are disconnected",
+			labels:      [2]map[string]string{masterRoleLabel, slaveRoleLabel},
+			relabel:     []string{"pod-0"},
+			disconnects: []string{"disconnect pod-0"},
 		},
 		{
-			name:                  "errors on failure to get stateful set pods",
-			errorOnGetStatefulSet: true,
+			name:    "pods without a role label get the slave label",
+			relabel: []string{"pod-0", "pod-1"},
 		},
 		{
-			name:               "errors on failure to make pod a slave",
-			errorOnMakeSlaveOf: true,
+			name:   "pods with the slave label are not relabelled",
+			labels: [2]map[string]string{slaveRoleLabel, slaveRoleLabel},
+		},
+		{
+			name:        "a failed REPLICAOF does not stop the next pod",
+			labels:      [2]map[string]string{masterRoleLabel, masterRoleLabel},
+			replicaErrs: [2]error{replicaErr, nil},
+			relabel:     []string{"pod-1"},
+			disconnects: []string{"disconnect pod-1"},
+			wantErrs:    []error{replicaErr},
+		},
+		{
+			name:      "a failed label does not stop the next pod",
+			labelErrs: [2]error{labelErr, nil},
+			relabel:   []string{"pod-0", "pod-1"},
+			wantErrs:  []error{labelErr},
+		},
+		{
+			name:        "the errors of all pods are returned",
+			replicaErrs: [2]error{nil, replicaErr},
+			labelErrs:   [2]error{labelErr, nil},
+			relabel:     []string{"pod-0"},
+			wantErrs:    []error{replicaErr, labelErr},
 		},
 	}
 
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
 			rf := generateRF()
-			pods := &corev1.PodList{
-				Items: []corev1.Pod{
-					{
-						Status: corev1.PodStatus{
-							PodIP: "0.0.0.0",
-						},
-					},
-					{
-						Status: corev1.PodStatus{
-							PodIP: "1.1.1.1",
-						},
-					},
-				},
-			}
+			pods := &corev1.PodList{Items: []corev1.Pod{
+				podWithRole("pod-0", "0.0.0.0", test.labels[0]),
+				podWithRole("pod-1", "1.1.1.1", test.labels[1]),
+			}}
 
 			ms := &mK8SService.Services{}
-			expectError := false
-
-			if test.errorOnGetStatefulSet {
-				expectError = true
-				ms.On("GetStatefulSetPods", namespace, rfservice.GetRedisName(rf)).Once().Return(nil, errors.New(""))
-			} else {
-				ms.On("GetStatefulSetPods", namespace, rfservice.GetRedisName(rf)).Once().Return(pods, nil)
-			}
-
+			ms.On("GetStatefulSetPods", namespace, rfservice.GetRedisName(rf)).Once().Return(pods, nil)
 			mr := &mRedisService.Client{}
-			if !expectError {
-				mr.On("MakeSlaveOfWithPort", "0.0.0.0", "0", "5.5.5.5", "6379", "").Once().Return(nil)
-				if test.errorOnMakeSlaveOf {
-					expectError = true
-					mr.On("MakeSlaveOfWithPort", "1.1.1.1", "0", "5.5.5.5", "6379", "").Once().Return(errors.New(""))
-				} else {
-					mr.On("MakeSlaveOfWithPort", "1.1.1.1", "0", "5.5.5.5", "6379", "").Once().Return(nil)
+			for i, pod := range pods.Items {
+				mr.On("MakeSlaveOfWithPort", pod.Status.PodIP, "0", "5.5.5.5", "6379", "").Once().Return(test.replicaErrs[i])
+				if slices.Contains(test.relabel, pod.Name) {
+					ms.On("UpdatePodLabels", namespace, pod.Name, slaveRoleLabel).Once().Return(test.labelErrs[i])
 				}
 			}
-
-			healer := rfservice.NewRedisFailoverHealer(ms, mr, log.DummyLogger{})
+			var disconnects []string
+			healer := rfservice.NewRedisFailoverHealer(ms, mr, log.DummyLogger{},
+				rfservice.WithClientDisconnector(fakeDisconnector{calls: &disconnects}))
 
 			err := healer.SetExternalMasterOnAll("5.5.5.5", "6379", rf)
 
-			if expectError {
-				require.Error(t, err)
-			} else {
+			if len(test.wantErrs) == 0 {
 				require.NoError(t, err)
 			}
+			for _, want := range test.wantErrs {
+				require.ErrorIs(t, err, want)
+			}
+			assert.Equal(t, test.disconnects, disconnects)
 			ms.AssertExpectations(t)
 			mr.AssertExpectations(t)
 		})
@@ -1376,6 +1392,9 @@ func TestHealerReadErrors(t *testing.T) {
 		}},
 		{"SetMasterOnAll, no password", true, false, func(h *rfservice.RedisFailoverHealer, rf *redisfailoverv1.RedisFailover) error {
 			return h.SetMasterOnAll("1.1.1.1", rf)
+		}},
+		{"SetExternalMasterOnAll, no pods", false, true, func(h *rfservice.RedisFailoverHealer, rf *redisfailoverv1.RedisFailover) error {
+			return h.SetExternalMasterOnAll("5.5.5.5", "6379", rf)
 		}},
 		{"SetExternalMasterOnAll, no password", true, false, func(h *rfservice.RedisFailoverHealer, rf *redisfailoverv1.RedisFailover) error {
 			return h.SetExternalMasterOnAll("5.5.5.5", "6379", rf)

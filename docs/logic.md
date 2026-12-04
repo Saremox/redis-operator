@@ -80,6 +80,6 @@ Moved to [Check and heal in Sentinel mode](logic-sentinel.md).
 
 ### Bootstrap mode
 
-This mode is on when `bootstrapNode` is set, in either of the modes above. It waits until all Redis pods run. All Redis pods replicate from the external bootstrap node. If Sentinel is on and `bootstrapNode.allowSentinels` is true, the Sentinels monitor that node. The operator heals these Sentinels as in Sentinel mode. The reset hold-off and the rule for a Sentinel that does not answer also apply.
+This mode is on when `bootstrapNode` is set, in either of the modes above. It waits until all Redis pods run. All Redis pods replicate from the external bootstrap node and get the `slave` role label, so the master service has no endpoint. A pod that loses the `master` label has its clients disconnected, as after a failover. A pod that fails does not stop the others. If Sentinel is on and `bootstrapNode.allowSentinels` is true, the Sentinels monitor that node. The operator heals these Sentinels as in Sentinel mode. The reset hold-off and the rule for a Sentinel that does not answer also apply.
 
 The controller tries to repair most problems. A [split-brain](<https://en.wikipedia.org/wiki/Split-brain_(computing)>) needs a manual fix, except in operator-managed mode when exactly one master has the master label. **For a split-brain that it cannot repair, the controller logs an error and waits for a manual fix**.

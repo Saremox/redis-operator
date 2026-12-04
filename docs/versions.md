@@ -4,6 +4,14 @@
 
 The [defaults file](../api/redisfailover/v1/defaults.go) contains the image versions that the operator deploys.
 
+## Use Valkey
+
+The operator runs Valkey without an engine setting. Set `redis.image` and `sentinel.image` to a Valkey image, as in the [Valkey example file](../example/redisfailover/valkey.yaml). Without `sentinel.enabled: true`, set only `redis.image`.
+
+The operator starts the server, Sentinel and its probes with the commands `redis-server` and `redis-cli`. Valkey installs these names as symbolic links to `valkey-server` and `valkey-cli`, so the official `valkey/valkey` images work. A custom Valkey image that you build with `USE_REDIS_SYMLINKS=no` does not have these links, and its pods do not start.
+
+[Tested server versions and upgrade paths](#tested-server-versions-and-upgrade-paths) gives the Valkey versions that the soak test ran. The soak test did not run the Redis exporter (`redis.exporter`) with Valkey.
+
 ## Migrate to Valkey
 
 Valkey images ship `redis-server` and `redis-cli`, so a change of `redis.image` and `sentinel.image` to a Valkey image is an ordinary rolling update.
