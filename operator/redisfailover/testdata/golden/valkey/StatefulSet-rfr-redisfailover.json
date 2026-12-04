@@ -1,0 +1,274 @@
+{
+  "metadata": {
+    "labels": {
+      "app.kubernetes.io/component": "redis",
+      "app.kubernetes.io/managed-by": "redis-operator",
+      "app.kubernetes.io/name": "redisfailover",
+      "app.kubernetes.io/part-of": "redis-failover",
+      "redisfailovers-role": "slave",
+      "redisfailovers.databases.spotahome.com/name": "redisfailover"
+    },
+    "name": "rfr-redisfailover",
+    "namespace": "default",
+    "ownerReferences": [
+      {
+        "apiVersion": "databases.spotahome.com/v1",
+        "blockOwnerDeletion": true,
+        "controller": true,
+        "kind": "RedisFailover",
+        "name": "redisfailover",
+        "uid": ""
+      }
+    ]
+  },
+  "spec": {
+    "podManagementPolicy": "Parallel",
+    "replicas": 3,
+    "selector": {
+      "matchLabels": {
+        "app.kubernetes.io/component": "redis",
+        "app.kubernetes.io/name": "redisfailover",
+        "app.kubernetes.io/part-of": "redis-failover"
+      }
+    },
+    "serviceName": "rfr-redisfailover",
+    "template": {
+      "metadata": {
+        "annotations": {
+          "redisfailovers.databases.spotahome.com/secret-checksum": "9f40cd9a164b945780dd2b29c6f35230fe2b2140933c356ef2f0c2792a2c43b8"
+        },
+        "labels": {
+          "app.kubernetes.io/component": "redis",
+          "app.kubernetes.io/managed-by": "redis-operator",
+          "app.kubernetes.io/name": "redisfailover",
+          "app.kubernetes.io/part-of": "redis-failover",
+          "redisfailovers-role": "slave",
+          "redisfailovers.databases.spotahome.com/name": "redisfailover"
+        }
+      },
+      "spec": {
+        "affinity": {
+          "podAntiAffinity": {
+            "preferredDuringSchedulingIgnoredDuringExecution": [
+              {
+                "podAffinityTerm": {
+                  "labelSelector": {
+                    "matchLabels": {
+                      "app.kubernetes.io/component": "redis",
+                      "app.kubernetes.io/managed-by": "redis-operator",
+                      "app.kubernetes.io/name": "redisfailover",
+                      "app.kubernetes.io/part-of": "redis-failover",
+                      "redisfailovers.databases.spotahome.com/name": "redisfailover"
+                    }
+                  },
+                  "topologyKey": "kubernetes.io/hostname"
+                },
+                "weight": 100
+              }
+            ]
+          }
+        },
+        "automountServiceAccountToken": false,
+        "containers": [
+          {
+            "command": [
+              "/controller/redis-instance",
+              "run",
+              "--redis-conf",
+              "/redis/redis.conf",
+              "--redis-port",
+              "6379",
+              "--max-link-down",
+              "75s"
+            ],
+            "env": [
+              {
+                "name": "REDIS_ADDR",
+                "value": "redis://127.0.0.1:6379"
+              },
+              {
+                "name": "REDIS_PORT",
+                "value": "6379"
+              },
+              {
+                "name": "REDIS_USER",
+                "value": "default"
+              }
+            ],
+            "image": "valkey/valkey:9.1.2-alpine",
+            "imagePullPolicy": "Always",
+            "lifecycle": {
+              "preStop": {
+                "exec": {
+                  "command": [
+                    "/bin/sh",
+                    "/redis-shutdown/shutdown.sh"
+                  ]
+                }
+              }
+            },
+            "livenessProbe": {
+              "failureThreshold": 6,
+              "httpGet": {
+                "path": "/healthz",
+                "port": 8080
+              },
+              "initialDelaySeconds": 30,
+              "periodSeconds": 15,
+              "timeoutSeconds": 5
+            },
+            "name": "redis",
+            "ports": [
+              {
+                "containerPort": 6379,
+                "name": "redis",
+                "protocol": "TCP"
+              },
+              {
+                "containerPort": 8080,
+                "name": "health",
+                "protocol": "TCP"
+              }
+            ],
+            "readinessProbe": {
+              "failureThreshold": 3,
+              "httpGet": {
+                "path": "/readyz",
+                "port": 8080
+              },
+              "initialDelaySeconds": 30,
+              "periodSeconds": 10,
+              "timeoutSeconds": 5
+            },
+            "resources": {},
+            "securityContext": {
+              "allowPrivilegeEscalation": false,
+              "capabilities": {
+                "drop": [
+                  "ALL"
+                ]
+              },
+              "privileged": false,
+              "readOnlyRootFilesystem": true,
+              "runAsGroup": 1000,
+              "runAsNonRoot": true,
+              "runAsUser": 1000
+            },
+            "volumeMounts": [
+              {
+                "mountPath": "/redis",
+                "name": "redis-config"
+              },
+              {
+                "mountPath": "/redis-shutdown",
+                "name": "redis-shutdown-config"
+              },
+              {
+                "mountPath": "/redis-readiness",
+                "name": "redis-readiness-config"
+              },
+              {
+                "mountPath": "/data",
+                "name": "redis-data"
+              },
+              {
+                "mountPath": "/controller",
+                "name": "instance-manager"
+              }
+            ]
+          }
+        ],
+        "dnsPolicy": "ClusterFirst",
+        "enableServiceLinks": false,
+        "initContainers": [
+          {
+            "command": [
+              "/usr/local/bin/redis-instance",
+              "bootstrap",
+              "/controller/redis-instance"
+            ],
+            "image": "ghcr.io/saremox/redis-operator:dev",
+            "imagePullPolicy": "Always",
+            "name": "instance-manager-init",
+            "resources": {
+              "limits": {
+                "cpu": "100m",
+                "memory": "64Mi"
+              },
+              "requests": {
+                "cpu": "10m",
+                "memory": "16Mi"
+              }
+            },
+            "securityContext": {
+              "allowPrivilegeEscalation": false,
+              "capabilities": {
+                "drop": [
+                  "ALL"
+                ]
+              },
+              "privileged": false,
+              "readOnlyRootFilesystem": true,
+              "runAsGroup": 1000,
+              "runAsNonRoot": true,
+              "runAsUser": 1000
+            },
+            "volumeMounts": [
+              {
+                "mountPath": "/controller",
+                "name": "instance-manager"
+              }
+            ]
+          }
+        ],
+        "securityContext": {
+          "fsGroup": 1000,
+          "runAsGroup": 1000,
+          "runAsNonRoot": true,
+          "runAsUser": 1000,
+          "seccompProfile": {
+            "type": "RuntimeDefault"
+          }
+        },
+        "terminationGracePeriodSeconds": 30,
+        "volumes": [
+          {
+            "configMap": {
+              "name": "rfr-redisfailover"
+            },
+            "name": "redis-config"
+          },
+          {
+            "configMap": {
+              "defaultMode": 484,
+              "name": "rfr-s-redisfailover"
+            },
+            "name": "redis-shutdown-config"
+          },
+          {
+            "configMap": {
+              "defaultMode": 484,
+              "name": "rfr-readiness-redisfailover"
+            },
+            "name": "redis-readiness-config"
+          },
+          {
+            "emptyDir": {},
+            "name": "redis-data"
+          },
+          {
+            "emptyDir": {},
+            "name": "instance-manager"
+          }
+        ]
+      }
+    },
+    "updateStrategy": {
+      "type": "OnDelete"
+    }
+  },
+  "status": {
+    "availableReplicas": 0,
+    "replicas": 0
+  }
+}

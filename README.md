@@ -337,5 +337,5 @@ For more information, see the [docs folder](docs):
 - [Resize and autoscaling](docs/autoscaling.md): in-place resize and the memory autoscaler.
 - [Customization](docs/customization.md): shutdown script, security context, command, environment, annotations, volumes.
 - [Redis authentication](docs/authentication.md).
-- [Server versions and upgrades](docs/versions.md): tested versions, Valkey, in-place downgrades.
+- [Server versions and upgrades](docs/versions.md): tested versions, [Valkey](docs/versions.md#use-valkey), in-place downgrades.
 - [Failover logic](docs/logic.md) and [development](docs/development.md).
