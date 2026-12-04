@@ -135,7 +135,7 @@ With the Helm chart, set the flags in `image.cli_args`. The chart sets `--listen
 | `--kubeconfig` | `$HOME/.kube/config` | The kubeconfig file. The operator reads it only with `--development`. |
 | `--leader-election-lease-duration` | `15s` | The time that the other operator replicas wait before they take the lease from a leader that stopped. A longer time tolerates a slow API server but gives a longer stop when the leader fails. It must be greater than `--leader-election-renew-deadline`, or the operator stops at start. |
 | `--leader-election-renew-deadline` | `10s` | The time that the leader tries to renew the lease. After this time, the leader stops and the operator process exits. It must be greater than 1.2 times `--leader-election-retry-period`, or the operator stops at start. |
-| `--leader-election-retry-period` | `2s` | The time between two attempts to get or renew the lease. |
+| `--leader-election-retry-period` | `2s` | The time between two attempts to get or renew the lease. A value of 0 gives the default and a negative value stops the operator at start, also for the other two `--leader-election-*` flags. |
 | `--listen-address` | `:9710` | The address of the HTTP server for the metrics. |
 | `--log-level` | `info` | The log level: `panic`, `fatal`, `error`, `warn`, `info`, `debug` or `trace`. The operator ignores the case and also accepts `warning`. With another value, the operator stops at start with exit code 1. |
 | `--metrics-path` | `/metrics` | The HTTP path of the metrics. |
