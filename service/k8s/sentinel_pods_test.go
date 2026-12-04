@@ -10,6 +10,7 @@ import (
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/runtime"
 	kubernetes "k8s.io/client-go/kubernetes/fake"
+	"k8s.io/utils/ptr"
 
 	"github.com/saremox/redis-operator/log"
 	"github.com/saremox/redis-operator/metrics"
@@ -30,6 +31,10 @@ func TestGetSentinelPods(t *testing.T) {
 		Spec:       appsv1.StatefulSetSpec{Selector: &metav1.LabelSelector{MatchLabels: selector}},
 	}
 	other := &appsv1.StatefulSet{ObjectMeta: metav1.ObjectMeta{Name: "rfs-rf", Namespace: testns, UID: "other-uid"}}
+	// A Deployment of another controller with the same name is not a
+	// Sentinel workload.
+	foreign := deployment.DeepCopy()
+	foreign.OwnerReferences = []metav1.OwnerReference{{Kind: "Application", Name: "app", UID: "app-uid", Controller: ptr.To(true)}}
 	deploymentPod := replicaSetPod("rfs-rf-abc-1", testns, "abc", "rfs-rf-abc", selector)
 	stsPod := ownedPod(sts, "rfs-rf-0", selector)
 	otherPod := ownedPod(other, "rfs-rf-1", selector)
@@ -41,6 +46,7 @@ func TestGetSentinelPods(t *testing.T) {
 	}{
 		{name: "only the Deployment", objects: []runtime.Object{deployment, deploymentPod, stsPod}, wantPods: []string{"rfs-rf-abc-1"}},
 		{name: "only the StatefulSet", objects: []runtime.Object{sts, deploymentPod, stsPod, otherPod}, wantPods: []string{"rfs-rf-0"}},
+		{name: "a foreign Deployment", objects: []runtime.Object{foreign, sts, deploymentPod, stsPod}, wantPods: []string{"rfs-rf-0"}},
 		{name: "both workloads", objects: []runtime.Object{deployment, sts, deploymentPod, stsPod, otherPod}, wantPods: []string{"rfs-rf-abc-1", "rfs-rf-0"}},
 	}
 	for _, test := range tests {
@@ -55,6 +61,12 @@ func TestGetSentinelPods(t *testing.T) {
 			assert.ElementsMatch(t, test.wantPods, names)
 		})
 	}
+
+	t.Run("only a foreign Deployment", func(t *testing.T) {
+		mcli := kubernetes.NewClientset(foreign, deploymentPod)
+		_, err := k8s.NewDeploymentService(mcli, log.Dummy, metrics.Dummy).GetSentinelPods(testns, "rfs-rf")
+		assert.True(t, kubeerrors.IsNotFound(err))
+	})
 
 	t.Run("no workload", func(t *testing.T) {
 		mcli := kubernetes.NewClientset(deploymentPod)

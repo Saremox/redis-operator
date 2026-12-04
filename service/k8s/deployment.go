@@ -11,6 +11,7 @@ import (
 	"k8s.io/apimachinery/pkg/labels"
 	"k8s.io/client-go/kubernetes"
 
+	redisfailoverv1 "github.com/saremox/redis-operator/api/redisfailover/v1"
 	"github.com/saremox/redis-operator/log"
 	"github.com/saremox/redis-operator/metrics"
 	"github.com/saremox/redis-operator/operator/redisfailover/util"
@@ -113,20 +114,27 @@ func ownedByDeployment(pod *corev1.Pod, d *appsv1.Deployment) bool {
 // GetSentinelPods returns the pods of the Deployment and of the StatefulSet
 // with the given name. During a change of sentinel.workload both workloads
 // run Sentinels, and each Sentinel counts. It returns a NotFound error only
-// when neither workload exists.
+// when neither workload exists. It ignores a workload that is not a
+// RedisFailover's, so that the pods of another controller do not count as
+// Sentinels.
 func (d *DeploymentService) GetSentinelPods(namespace, name string) (*corev1.PodList, error) {
 	// One of the two workloads is absent outside a move, so a NotFound is no
 	// failed operation here.
 	deployment, err := d.kubeClient.AppsV1().Deployments(namespace).Get(context.TODO(), name, metav1.GetOptions{})
 	recordMetrics(namespace, "Deployment", name, "GET", ignoreNotFound(err), d.metrics)
-	deploymentErr := err
 	if deployment, err = existing(deployment, err); err != nil {
 		return nil, fmt.Errorf("get deployment %s/%s: %w", namespace, name, err)
+	}
+	if deployment != nil && !redisFailoverWorkload(deployment) {
+		deployment = nil
 	}
 	statefulSet, err := d.kubeClient.AppsV1().StatefulSets(namespace).Get(context.TODO(), name, metav1.GetOptions{})
 	recordMetrics(namespace, "StatefulSet", name, "GET", ignoreNotFound(err), d.metrics)
 	if statefulSet, err = existing(statefulSet, err); err != nil {
 		return nil, fmt.Errorf("get statefulset %s/%s: %w", namespace, name, err)
+	}
+	if statefulSet != nil && !redisFailoverWorkload(statefulSet) {
+		statefulSet = nil
 	}
 	var selector *metav1.LabelSelector
 	switch {
@@ -135,7 +143,7 @@ func (d *DeploymentService) GetSentinelPods(namespace, name string) (*corev1.Pod
 	case statefulSet != nil:
 		selector = statefulSet.Spec.Selector
 	default:
-		return nil, fmt.Errorf("get deployment %s/%s: %w", namespace, name, deploymentErr)
+		return nil, fmt.Errorf("get deployment %s/%s: %w", namespace, name, errors.NewNotFound(appsv1.Resource("deployments"), name))
 	}
 	pods, err := d.kubeClient.CoreV1().Pods(namespace).List(context.TODO(), metav1.ListOptions{LabelSelector: labels.Set(selector.MatchLabels).String()})
 	if err != nil {
@@ -150,6 +158,13 @@ func (d *DeploymentService) GetSentinelPods(namespace, name string) (*corev1.Pod
 	pods.Items = owned
 	setPodIPs(metrics.KIND_SENTINEL, pods.Items, d.metrics)
 	return pods, nil
+}
+
+// redisFailoverWorkload reports whether a RedisFailover or no controller
+// controls obj. Without a controller, the operator adopts the workload.
+func redisFailoverWorkload(obj metav1.Object) bool {
+	c := metav1.GetControllerOf(obj)
+	return c == nil || c.Kind == redisfailoverv1.RFKind
 }
 
 // existing returns nil and no error for a NotFound error, so that a missing
