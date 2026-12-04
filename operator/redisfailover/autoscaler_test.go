@@ -160,7 +160,7 @@ func TestHandleAutoscalingAPICalls(t *testing.T) {
 			mk := settledK8sServices()
 			mk.On("UpdateRedisFailoverStatus", mock.Anything, mock.Anything, mock.Anything, mock.Anything).Return()
 			mrfs := &mRFService.RedisFailoverClient{}
-			mrfs.On("EnsureNotPresentRedisService", rf).Once().Run(record("Ensure")).Return(nil)
+			mrfs.On("EnsureRedisService", rf, mock.Anything, mock.Anything).Once().Run(record("Ensure")).Return(nil)
 			mrfs.On("EnsureNotPresentSentinelResources", rf).Once().Return(nil)
 			for _, ensure := range []string{"EnsureRedisMasterService", "EnsureRedisSlaveService", "EnsureRedisShutdownConfigMap", "EnsureRedisReadinessConfigMap", "EnsureRedisConfigMap", "EnsureRedisStatefulset"} {
 				mrfs.On(ensure, rf, mock.Anything, mock.Anything).Once().Return(nil)

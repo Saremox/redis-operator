@@ -35,6 +35,7 @@
         "targetPort": 0
       }
     ],
+    "publishNotReadyAddresses": true,
     "selector": {
       "app.kubernetes.io/component": "redis",
       "app.kubernetes.io/name": "redis-ports",

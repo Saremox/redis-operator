@@ -109,11 +109,7 @@ func TestEnsure(t *testing.T) {
 			mrfh := &mRFService.RedisFailoverHeal{}
 			mrfh.On("AbortOrphanedFailover", mock.Anything, mock.Anything).Maybe().Return(false, nil)
 			mrfs := &mRFService.RedisFailoverClient{}
-			if test.exporter {
-				mrfs.On("EnsureRedisService", rf, mock.Anything, mock.Anything).Once().Return(nil)
-			} else {
-				mrfs.On("EnsureNotPresentRedisService", rf).Once().Return(nil)
-			}
+			mrfs.On("EnsureRedisService", rf, mock.Anything, mock.Anything).Once().Return(nil)
 
 			if !test.bootstrapping || test.bootstrappingAllowSentinels {
 				mrfs.On("EnsureSentinelService", rf, mock.Anything, mock.Anything).Once().Return(nil)
@@ -147,7 +143,6 @@ func TestEnsure(t *testing.T) {
 func ensureStepSetup(step string) func(m *mRFService.RedisFailoverClient, rf *redisfailoverv1.RedisFailover, err error) {
 	// Calls taking only rf (the "NotPresent" cleanup calls).
 	rfOnly := map[string]bool{
-		"EnsureNotPresentRedisService":      true,
 		"EnsureNotPresentSentinelResources": true,
 	}
 	if rfOnly[step] {
@@ -184,7 +179,7 @@ func TestEnsureErrorBranches(t *testing.T) {
 		"EnsureSentinelDeployment",
 	}
 	modeB := []string{
-		"EnsureNotPresentRedisService",
+		"EnsureRedisService",
 		"EnsureNotPresentSentinelResources",
 		"EnsureRedisMasterService",
 		"EnsureRedisSlaveService",
@@ -211,7 +206,7 @@ func TestEnsureErrorBranches(t *testing.T) {
 		{"EnsureRedisConfigMap fails", true, true, modeA, 7},
 		{"EnsureRedisStatefulset fails", true, true, modeA, 8},
 		{"EnsureSentinelDeployment fails", true, true, modeA, 9},
-		{"EnsureNotPresentRedisService fails", false, false, modeB, 0},
+		{"EnsureRedisService fails without the exporter", false, false, modeB, 0},
 		{"EnsureNotPresentSentinelResources fails", false, false, modeB, 1},
 	}
 

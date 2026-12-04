@@ -28,7 +28,7 @@ Each reconcile does these steps in this order:
 
    After that change, a pod can still refuse the lost step, and a later spec limit at the frozen limit does not change the template. Thus a frozen limit above the spec limit becomes a `Held` step to it. The step ends as `Done` when each pod runs with that limit.
 6. Ensure: the operator creates or updates the objects below. It overwrites a manual change of these objects:
-   - Redis service (if exporter enabled)
+   - Redis headless service, which gives each Redis pod a DNS name
    - Redis master service and Redis replica service
    - Redis shutdown configmap
    - Redis readiness configmap

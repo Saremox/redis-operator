@@ -25,7 +25,6 @@ type RedisFailoverClient interface {
 	EnsureRedisShutdownConfigMap(rFailover *redisfailoverv1.RedisFailover, labels map[string]string, ownerRefs []metav1.OwnerReference) error
 	EnsureRedisReadinessConfigMap(rFailover *redisfailoverv1.RedisFailover, labels map[string]string, ownerRefs []metav1.OwnerReference) error
 	EnsureRedisConfigMap(rFailover *redisfailoverv1.RedisFailover, labels map[string]string, ownerRefs []metav1.OwnerReference) error
-	EnsureNotPresentRedisService(rFailover *redisfailoverv1.RedisFailover) error
 	EnsureNotPresentSentinelResources(rFailover *redisfailoverv1.RedisFailover) error
 }
 
@@ -203,25 +202,14 @@ func (r *RedisFailoverKubeClient) EnsureRedisReadinessConfigMap(rf *redisfailove
 	return err
 }
 
-// EnsureRedisService makes sure the headless redis service exists.
+// EnsureRedisService makes sure the headless Redis Service exists. It gives
+// each Redis pod a DNS name.
 func (r *RedisFailoverKubeClient) EnsureRedisService(rf *redisfailoverv1.RedisFailover, labels map[string]string, ownerRefs []metav1.OwnerReference) error {
 	svc := generateRedisService(rf, labels, ownerRefs)
 	err := r.K8SService.CreateOrUpdateService(rf.Namespace, svc)
 
 	r.setEnsureOperationMetrics(svc.Namespace, svc.Name, "Service", rf.Name, err)
 	return err
-}
-
-// EnsureNotPresentRedisService makes sure the redis service is not present.
-func (r *RedisFailoverKubeClient) EnsureNotPresentRedisService(rf *redisfailoverv1.RedisFailover) error {
-	name := GetRedisName(rf)
-	namespace := rf.Namespace
-	// Delete the service only when this RedisFailover controls it. The name
-	// can also belong to another RedisFailover.
-	if svc, err := r.K8SService.GetService(namespace, name); err == nil && metav1.IsControlledBy(svc, rf) {
-		return r.K8SService.DeleteService(namespace, name)
-	}
-	return nil
 }
 
 // EnsureNotPresentSentinelResources deletes the Sentinel resources when

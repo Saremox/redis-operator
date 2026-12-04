@@ -1,0 +1,36 @@
+{
+  "metadata": {
+    "labels": {
+      "app.kubernetes.io/component": "redis",
+      "app.kubernetes.io/managed-by": "redis-operator",
+      "app.kubernetes.io/name": "redis",
+      "app.kubernetes.io/part-of": "redis-failover",
+      "redisfailovers.databases.spotahome.com/name": "redis"
+    },
+    "name": "rfr-redis",
+    "namespace": "default",
+    "ownerReferences": [
+      {
+        "apiVersion": "databases.spotahome.com/v1",
+        "blockOwnerDeletion": true,
+        "controller": true,
+        "kind": "RedisFailover",
+        "name": "redis",
+        "uid": ""
+      }
+    ]
+  },
+  "spec": {
+    "clusterIP": "None",
+    "publishNotReadyAddresses": true,
+    "selector": {
+      "app.kubernetes.io/component": "redis",
+      "app.kubernetes.io/name": "redis",
+      "app.kubernetes.io/part-of": "redis-failover"
+    },
+    "type": "ClusterIP"
+  },
+  "status": {
+    "loadBalancer": {}
+  }
+}

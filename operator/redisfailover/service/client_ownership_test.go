@@ -42,37 +42,6 @@ func ownershipVariants() (own, foreign, none []metav1.OwnerReference, rf *redisf
 	return ownerRefsOf(rf), ownerRefsOf(other), nil, rf
 }
 
-func TestEnsureNotPresentRedisServiceDeletesOnlyAnOwnedService(t *testing.T) {
-	own, foreign, none, rf := ownershipVariants()
-	tests := []struct {
-		name       string
-		refs       []metav1.OwnerReference
-		wantDelete bool
-	}{
-		{"owned", own, true},
-		{"controlled by another RedisFailover", foreign, false},
-		{"without owner", none, false},
-	}
-	for _, test := range tests {
-		t.Run(test.name, func(t *testing.T) {
-			svcName := rfservice.GetRedisName(rf)
-			ms := &mK8SService.Services{}
-			ms.On("GetService", namespace, svcName).Once().Return(&corev1.Service{ObjectMeta: metav1.ObjectMeta{Name: svcName, OwnerReferences: test.refs}}, nil)
-			if test.wantDelete {
-				ms.On("DeleteService", namespace, svcName).Once().Return(nil)
-			}
-
-			client := rfservice.NewRedisFailoverKubeClient(ms, log.Dummy, metrics.Dummy)
-
-			require.NoError(t, client.EnsureNotPresentRedisService(rf))
-			ms.AssertExpectations(t)
-			if !test.wantDelete {
-				ms.AssertNotCalled(t, "DeleteService", namespace, svcName)
-			}
-		})
-	}
-}
-
 func TestEnsureNotPresentSentinelResourcesDeletesOnlyOwnedObjects(t *testing.T) {
 	own, foreign, none, rf := ownershipVariants()
 	name := rfservice.GetSentinelName(rf)

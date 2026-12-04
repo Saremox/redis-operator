@@ -185,6 +185,45 @@ func TestCheckAllSlavesFromMasterDifferentMaster(t *testing.T) {
 	assert.Error(err)
 }
 
+// TestCheckAllSlavesFromMasterByName checks that a replica may report its
+// master by the DNS name of the master pod.
+func TestCheckAllSlavesFromMasterByName(t *testing.T) {
+	tests := []struct {
+		name       string
+		masterHost string
+		wantErr    bool
+	}{
+		{name: "the name of the master pod", masterHost: "rfr-test-0.rfr-test.testns.svc"},
+		{name: "the name of another pod", masterHost: "rfr-test-1.rfr-test.testns.svc", wantErr: true},
+		{name: "the name in another namespace", masterHost: "rfr-test-0.rfr-test.other.svc", wantErr: true},
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			rf := generateRF()
+			pods := &corev1.PodList{Items: []corev1.Pod{
+				{ObjectMeta: metav1.ObjectMeta{Name: "rfr-test-0"}, Status: corev1.PodStatus{PodIP: "10.0.0.1", Phase: corev1.PodRunning}},
+				{ObjectMeta: metav1.ObjectMeta{Name: "rfr-test-1"}, Status: corev1.PodStatus{PodIP: "10.0.0.2", Phase: corev1.PodRunning}},
+			}}
+			ms := &mK8SService.Services{}
+			ms.On("GetStatefulSetPods", namespace, rfservice.GetRedisName(rf)).Once().Return(pods, nil)
+			ms.On("UpdatePodLabels", namespace, mock.AnythingOfType("string"), mock.Anything).Return(nil)
+			mr := &mRedisService.Client{}
+			mr.On("GetSlaveOf", "10.0.0.2", "0", "").Once().Return(test.masterHost, nil)
+			mr.On("GetSlaveOf", "10.0.0.1", "0", "").Maybe().Return("", nil)
+			mr.On("DisconnectClients", mock.Anything, mock.Anything, mock.Anything).Maybe().Return(nil)
+
+			checker := rfservice.NewRedisFailoverChecker(ms, mr, log.DummyLogger{}, metrics.Dummy)
+
+			err := checker.CheckAllSlavesFromMaster("10.0.0.1", rf)
+			if test.wantErr {
+				assert.Error(t, err)
+			} else {
+				assert.NoError(t, err)
+			}
+		})
+	}
+}
+
 func TestCheckAllSlavesFromMaster(t *testing.T) {
 	assert := assert.New(t)
 
@@ -2437,6 +2476,19 @@ func TestCheckSentinelsCannotFailover(t *testing.T) {
 		{
 			name:  "a Sentinel monitors a pod, so the operator must not elect a second master",
 			views: []view{stuck, stuck, {master: "10.0.0.1"}},
+		},
+		{
+			name:  "a Sentinel monitors a pod by its DNS name",
+			views: []view{stuck, {master: "rfr-test-1.rfr-test.testns.svc"}, stuck},
+		},
+		{
+			name:  "a Sentinel knows a replica by its DNS name",
+			views: []view{{master: gone, replicas: []string{"rfr-test-3.rfr-test.testns.svc"}}, stuck, stuck},
+		},
+		{
+			name:  "a Sentinel knows only the DNS name of a replica that is gone",
+			views: []view{{master: gone, replicas: []string{"rfr-test-9.rfr-test.testns.svc"}}, stuck, stuck},
+			want:  true,
 		},
 		{
 			name:  "a Sentinel monitors a pod that is not running",

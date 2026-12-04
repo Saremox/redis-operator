@@ -1,6 +1,7 @@
 package service_test
 
 import (
+	"strconv"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -66,11 +67,11 @@ func serviceKinds() []serviceKind {
 				return corev1.Service{
 					ObjectMeta: metav1.ObjectMeta{
 						Name: "rfr-" + rfName, Namespace: ns, Labels: componentLabels("redis", rfName), OwnerReferences: owners,
-						Annotations: map[string]string{"prometheus.io/scrape": "true", "prometheus.io/path": "/metrics", "prometheus.io/port": "9121"},
+						Annotations: map[string]string{},
 					},
 					Spec: corev1.ServiceSpec{
 						Type: corev1.ServiceTypeClusterIP, ClusterIP: corev1.ClusterIPNone, Selector: componentLabels("redis", rfName),
-						Ports: []corev1.ServicePort{{Name: "http-metrics", Port: 9121, Protocol: corev1.ProtocolTCP}},
+						PublishNotReadyAddresses: true,
 					},
 				}
 			},
@@ -166,13 +167,29 @@ func TestGeneratedServices(t *testing.T) {
 	}
 }
 
-func TestRedisServiceUsesTheExporterPort(t *testing.T) {
-	rf := generateRF()
-	rf.Spec.Redis.Exporter.Port = 9200
+// TestRedisServiceExporter checks that the exporter adds its port and the
+// scrape annotations to the Redis Service, which exists without it too.
+func TestRedisServiceExporter(t *testing.T) {
+	tests := []struct {
+		name     string
+		port     int32
+		wantPort int32
+	}{
+		{name: "default port", wantPort: 9121},
+		{name: "custom port", port: 9200, wantPort: 9200},
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			rf := generateRF()
+			rf.Spec.Redis.Exporter.Enabled = true
+			rf.Spec.Redis.Exporter.Port = test.port
 
-	want := serviceKinds()[0].defaults(name, namespace)
-	want.Annotations["prometheus.io/port"] = "9200"
-	want.Spec.Ports[0].Port = 9200
+			port := strconv.Itoa(int(test.wantPort))
+			want := serviceKinds()[0].defaults(name, namespace)
+			want.Annotations = map[string]string{"prometheus.io/scrape": "true", "prometheus.io/path": "/metrics", "prometheus.io/port": port}
+			want.Spec.Ports = []corev1.ServicePort{{Name: "http-metrics", Port: test.wantPort, Protocol: corev1.ProtocolTCP}}
 
-	assert.Equal(t, want, generatedService(t, serviceKinds()[0], rf, nil))
+			assert.Equal(t, want, generatedService(t, serviceKinds()[0], rf, nil))
+		})
+	}
 }

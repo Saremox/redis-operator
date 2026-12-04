@@ -14,24 +14,6 @@ type RedisFailoverClient struct {
 	mock.Mock
 }
 
-// EnsureNotPresentRedisService provides a mock function with given fields: rFailover
-func (_m *RedisFailoverClient) EnsureNotPresentRedisService(rFailover *v1.RedisFailover) error {
-	ret := _m.Called(rFailover)
-
-	if len(ret) == 0 {
-		panic("no return value specified for EnsureNotPresentRedisService")
-	}
-
-	var r0 error
-	if rf, ok := ret.Get(0).(func(*v1.RedisFailover) error); ok {
-		r0 = rf(rFailover)
-	} else {
-		r0 = ret.Error(0)
-	}
-
-	return r0
-}
-
 // EnsureNotPresentSentinelResources provides a mock function with given fields: rFailover
 func (_m *RedisFailoverClient) EnsureNotPresentSentinelResources(rFailover *v1.RedisFailover) error {
 	ret := _m.Called(rFailover)
