@@ -1,5 +1,7 @@
 package redisfailover
 
+import "time"
+
 // Config is the configuration for the redis operator.
 type Config struct {
 	ListenAddress            string
@@ -12,4 +14,8 @@ type Config struct {
 	// WatchAuthSecrets applies an auth Secret change immediately, not at the
 	// next sync. It needs list and watch on secrets, which can read every Secret.
 	WatchAuthSecrets bool
+	// The leader election timings. Zero gives the default.
+	LeaderElectionLeaseDuration time.Duration
+	LeaderElectionRenewDeadline time.Duration
+	LeaderElectionRetryPeriod   time.Duration
 }

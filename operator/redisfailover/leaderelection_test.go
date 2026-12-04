@@ -22,29 +22,65 @@ import (
 )
 
 func TestNewLeaseRunnerValidates(t *testing.T) {
-	_, err := newLeaseRunner(lockKey, "", fakekubernetes.NewClientset(), log.Dummy)
+	_, err := newLeaseRunner(lockKey, "", Config{}, fakekubernetes.NewClientset(), log.Dummy)
 	require.EqualError(t, err, "running in leader election mode requires the namespace running")
 
-	_, err = newLeaseRunner("", "ns", fakekubernetes.NewClientset(), log.Dummy)
+	_, err = newLeaseRunner("", "ns", Config{}, fakekubernetes.NewClientset(), log.Dummy)
 	require.EqualError(t, err, "running in leader election mode requires a key for identification the different instances")
 
 	defer func(h func() (string, error)) { hostname = h }(hostname)
 	hostname = func() (string, error) { return "", errors.New("no hostname") }
-	_, err = newLeaseRunner(lockKey, "ns", fakekubernetes.NewClientset(), log.Dummy)
+	_, err = newLeaseRunner(lockKey, "ns", Config{}, fakekubernetes.NewClientset(), log.Dummy)
 	assert.EqualError(t, err, "no hostname")
 }
 
-func TestNewLeaseRunnerKeepsKooperTimings(t *testing.T) {
-	r, err := newLeaseRunner(lockKey, "ns", fakekubernetes.NewClientset(), log.Dummy)
-	require.NoError(t, err)
-	assert.Equal(t, 15*time.Second, r.leaseDuration)
-	assert.Equal(t, 10*time.Second, r.renewDeadline)
-	assert.Equal(t, 2*time.Second, r.retryPeriod)
+func TestNewLeaseRunnerTimings(t *testing.T) {
+	tests := map[string]struct {
+		cfg                 Config
+		lease, renew, retry time.Duration
+		wantErr             string
+	}{
+		"zero gives the defaults": {lease: 15 * time.Second, renew: 10 * time.Second, retry: 2 * time.Second},
+		"custom timings": {
+			cfg:   Config{LeaderElectionLeaseDuration: time.Minute, LeaderElectionRenewDeadline: 40 * time.Second, LeaderElectionRetryPeriod: 5 * time.Second},
+			lease: time.Minute, renew: 40 * time.Second, retry: 5 * time.Second,
+		},
+		"lease not greater than renew": {
+			cfg:     Config{LeaderElectionLeaseDuration: 10 * time.Second},
+			wantErr: "leader election lease duration (10s) must be greater than the renew deadline (10s)",
+		},
+		"renew within the jitter of retry": {
+			cfg:     Config{LeaderElectionRenewDeadline: 11 * time.Second, LeaderElectionRetryPeriod: 10 * time.Second},
+			wantErr: "leader election renew deadline (11s) must be greater than 1.2 times the retry period (10s)",
+		},
+		"lease not in whole seconds": {
+			cfg:     Config{LeaderElectionLeaseDuration: 1500 * time.Millisecond, LeaderElectionRenewDeadline: 1200 * time.Millisecond, LeaderElectionRetryPeriod: 100 * time.Millisecond},
+			wantErr: "leader election lease duration (1.5s) must be a whole number of seconds",
+		},
+		"negative retry": {
+			cfg:     Config{LeaderElectionRetryPeriod: -time.Second},
+			wantErr: "leader election retry period (-1s) must be positive",
+		},
+	}
+
+	for name, test := range tests {
+		t.Run(name, func(t *testing.T) {
+			r, err := newLeaseRunner(lockKey, "ns", test.cfg, fakekubernetes.NewClientset(), log.Dummy)
+			if test.wantErr != "" {
+				require.EqualError(t, err, test.wantErr)
+				return
+			}
+			require.NoError(t, err)
+			assert.Equal(t, test.lease, r.leaseDuration)
+			assert.Equal(t, test.renew, r.renewDeadline)
+			assert.Equal(t, test.retry, r.retryPeriod)
+		})
+	}
 }
 
 func fastLeaseRunner(t *testing.T, kube *fakekubernetes.Clientset) *leaseRunner {
 	t.Helper()
-	r, err := newLeaseRunner(lockKey, "ns", kube, log.Dummy)
+	r, err := newLeaseRunner(lockKey, "ns", Config{}, kube, log.Dummy)
 	require.NoError(t, err)
 	r.leaseDuration, r.renewDeadline, r.retryPeriod = 300*time.Millisecond, 200*time.Millisecond, 50*time.Millisecond
 	return r
