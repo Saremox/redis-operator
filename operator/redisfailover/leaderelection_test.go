@@ -53,6 +53,10 @@ func TestNewLeaseRunnerTimings(t *testing.T) {
 			cfg:     Config{LeaderElectionRenewDeadline: 11 * time.Second, LeaderElectionRetryPeriod: 10 * time.Second},
 			wantErr: "leader election renew deadline (11s) must be greater than 1.2 times the retry period (10s)",
 		},
+		"lease not in whole seconds": {
+			cfg:     Config{LeaderElectionLeaseDuration: 1500 * time.Millisecond, LeaderElectionRenewDeadline: 1200 * time.Millisecond, LeaderElectionRetryPeriod: 100 * time.Millisecond},
+			wantErr: "leader election lease duration (1.5s) must be a whole number of seconds",
+		},
 		"negative retry": {
 			cfg:     Config{LeaderElectionRetryPeriod: -time.Second},
 			wantErr: "leader election retry period (-1s) must be positive",

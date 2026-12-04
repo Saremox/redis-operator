@@ -60,6 +60,11 @@ func newLeaseRunner(key, namespace string, cfg Config, k8scli kubernetes.Interfa
 	if renewDeadline <= time.Duration(leaderelection.JitterFactor*float64(retryPeriod)) {
 		return nil, fmt.Errorf("leader election renew deadline (%s) must be greater than %v times the retry period (%s)", renewDeadline, leaderelection.JitterFactor, retryPeriod)
 	}
+	// The lease record stores whole seconds, so the other replicas would see
+	// a shorter lease and could lead together with this replica.
+	if leaseDuration%time.Second != 0 {
+		return nil, fmt.Errorf("leader election lease duration (%s) must be a whole number of seconds", leaseDuration)
+	}
 	if leaseDuration <= renewDeadline {
 		return nil, fmt.Errorf("leader election lease duration (%s) must be greater than the renew deadline (%s)", leaseDuration, renewDeadline)
 	}
