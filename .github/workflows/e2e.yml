@@ -364,11 +364,13 @@ jobs:
           echo "Waiting for Redis StatefulSet..."
           for i in {1..60}; do
             if kubectl get statefulset rfr-test-probes 2>/dev/null; then
-              kubectl rollout status statefulset/rfr-test-probes --timeout=180s && break
+              break
             fi
             echo "Waiting for StatefulSet to be created... ($i/60)"
             sleep 5
           done
+          # OnDelete StatefulSet: `kubectl rollout status` does not support it.
+          kubectl wait --for=jsonpath='{.status.readyReplicas}'=3 statefulset/rfr-test-probes --timeout=180s
 
           echo "Waiting for Sentinel Deployment..."
           for i in {1..60}; do
@@ -681,11 +683,13 @@ jobs:
           echo "Waiting for Redis StatefulSet..."
           for i in {1..60}; do
             if kubectl get statefulset rfr-test-im 2>/dev/null; then
-              kubectl rollout status statefulset/rfr-test-im --timeout=120s && break
+              break
             fi
             echo "Waiting for StatefulSet to be created... ($i/60)"
             sleep 5
           done
+          # OnDelete StatefulSet: `kubectl rollout status` does not support it.
+          kubectl wait --for=jsonpath='{.status.readyReplicas}'=1 statefulset/rfr-test-im --timeout=120s
 
       - name: Verify httpGet liveness probe is configured
         run: |
