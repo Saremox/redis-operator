@@ -284,7 +284,6 @@ func (st *sentinelMasterTest) assertWait(t *testing.T, res smResult) {
 // handle runs Handle on rf, the production path, with a successful Ensure.
 func (st *sentinelMasterTest) handle(rf *redisfailoverv1.RedisFailover) error {
 	rfs := &mRFService.RedisFailoverClient{}
-	rfs.On("EnsureNotPresentRedisService", mock.Anything).Maybe().Return(nil)
 	rfs.On("EnsureNotPresentSentinelResources", mock.Anything).Maybe().Return(nil)
 	for _, m := range []string{"EnsureRedisConfigMap", "EnsureRedisMasterService", "EnsureRedisReadinessConfigMap", "EnsureRedisService", "EnsureRedisShutdownConfigMap", "EnsureRedisSlaveService", "EnsureRedisStatefulset", "EnsureSentinelConfigMap", "EnsureSentinelDeployment", "EnsureSentinelService"} {
 		rfs.On(m, mock.Anything, mock.Anything, mock.Anything).Maybe().Return(nil)
@@ -590,7 +589,7 @@ func TestSentinelMasterWaitStartsAgainAfterAnInterruption(t *testing.T) {
 			st.k8s.On("GetConfigMap", mock.Anything, mock.Anything).Maybe().Return(nil, apierrors.NewNotFound(corev1.Resource("configmaps"), "state"))
 			st.k8s.On("UpdateRedisFailoverStatus", mock.Anything, mock.Anything, mock.Anything, mock.Anything).Maybe().Return()
 			rfs := &mRFService.RedisFailoverClient{}
-			rfs.On("EnsureNotPresentRedisService", mock.Anything).Maybe().Return(errors.New("ensure"))
+			rfs.On("EnsureRedisService", mock.Anything, mock.Anything, mock.Anything).Maybe().Return(errors.New("ensure"))
 			st.handler.rfService = rfs
 			rf := st.rf.DeepCopy()
 			rf.Finalizers = []string{redisFailoverFinalizer}

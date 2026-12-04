@@ -50,11 +50,13 @@ func (r *RedisFailoverChecker) CheckSentinelsCannotFailover(rf *redisfailoverv1.
 	}
 	// A pod in deletion or not running still counts. Its Redis can still
 	// answer the Sentinel.
-	pods := make(map[string]string, len(rps.Items))
+	// A Sentinel reports a pod by its IP or by its DNS name, so both are keys.
+	pods := make(map[string]string, 2*len(rps.Items))
 	for _, rp := range rps.Items {
 		if rp.Status.PodIP != "" {
 			pods[rp.Status.PodIP] = rp.Name
 		}
+		pods[GetRedisPodHostname(rf, rp.Name)] = rp.Name
 	}
 	sentinels, err := r.GetSentinelsIPs(rf)
 	if err != nil {
@@ -73,8 +75,8 @@ func (r *RedisFailoverChecker) CheckSentinelsCannotFailover(rf *redisfailoverv1.
 }
 
 // sentinelCanFailover reports whether the Sentinel at sip can fail over to a
-// pod in pods, a map of pod IP to pod name. A Sentinel that does not answer
-// can.
+// pod in pods, a map of pod IP and pod DNS name to pod name. A Sentinel that
+// does not answer can.
 func (r *RedisFailoverChecker) sentinelCanFailover(logger log.Logger, sip string, pods map[string]string) bool {
 	master, _, err := r.redisClient.GetSentinelMonitor(sip)
 	if err != nil {

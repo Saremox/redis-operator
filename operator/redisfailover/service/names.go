@@ -16,9 +16,16 @@ func GetRedisShutdownConfigMapName(rf *redisfailoverv1.RedisFailover) string {
 }
 
 // GetRedisName returns the name of the Redis StatefulSet, the Redis
-// ConfigMap and the exporter Service.
+// ConfigMap and the headless Redis Service.
 func GetRedisName(rf *redisfailoverv1.RedisFailover) string {
 	return generateName(redisName, rf.Name)
+}
+
+// GetRedisPodHostname returns the DNS name of the Redis pod podName. The
+// headless Service rfr-<NAME> publishes it. Redis and Sentinel can report a
+// pod by this name instead of by its IP.
+func GetRedisPodHostname(rf *redisfailoverv1.RedisFailover, podName string) string {
+	return fmt.Sprintf("%s.%s.%s.svc", podName, GetRedisName(rf), rf.Namespace)
 }
 
 // GetRedisShutdownName returns the name of the shutdown script ConfigMap

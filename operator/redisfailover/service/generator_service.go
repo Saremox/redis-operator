@@ -56,16 +56,33 @@ func generateSentinelService(rf *redisfailoverv1.RedisFailover, labels map[strin
 	return svc
 }
 
+// generateRedisService returns the headless Service that the Redis
+// StatefulSet names, so that each Redis pod has the DNS name
+// <pod>.rfr-<NAME>.<namespace>.svc. It publishes not-ready pods too: a Redis
+// that loads its dataset is not ready, and it still needs its name. The
+// exporter adds its port and the scrape annotations.
 func generateRedisService(rf *redisfailoverv1.RedisFailover, labels map[string]string, ownerRefs []metav1.OwnerReference) *corev1.Service {
 	name := GetRedisName(rf)
 	namespace := rf.Namespace
 
 	selectorLabels := generateSelectorLabels(redisRoleName, rf.Name)
 	labels = util.MergeLabels(labels, selectorLabels)
-	defaultAnnotations := map[string]string{
-		"prometheus.io/scrape": "true",
-		"prometheus.io/port":   strconv.Itoa(int(redisExporterListenPort(rf))),
-		"prometheus.io/path":   "/metrics",
+
+	var ports []corev1.ServicePort
+	defaultAnnotations := map[string]string{}
+	if rf.Spec.Redis.Exporter.Enabled {
+		ports = []corev1.ServicePort{
+			{
+				Port:     redisExporterListenPort(rf),
+				Protocol: corev1.ProtocolTCP,
+				Name:     exporterPortName,
+			},
+		}
+		defaultAnnotations = map[string]string{
+			"prometheus.io/scrape": "true",
+			"prometheus.io/port":   strconv.Itoa(int(redisExporterListenPort(rf))),
+			"prometheus.io/path":   "/metrics",
+		}
 	}
 	annotations := util.MergeLabels(defaultAnnotations, rf.Spec.Redis.ServiceAnnotations)
 
@@ -78,16 +95,11 @@ func generateRedisService(rf *redisfailoverv1.RedisFailover, labels map[string]s
 			Annotations:     annotations,
 		},
 		Spec: corev1.ServiceSpec{
-			Type:      corev1.ServiceTypeClusterIP,
-			ClusterIP: corev1.ClusterIPNone,
-			Ports: []corev1.ServicePort{
-				{
-					Port:     redisExporterListenPort(rf),
-					Protocol: corev1.ProtocolTCP,
-					Name:     exporterPortName,
-				},
-			},
-			Selector: selectorLabels,
+			Type:                     corev1.ServiceTypeClusterIP,
+			ClusterIP:                corev1.ClusterIPNone,
+			Ports:                    ports,
+			Selector:                 selectorLabels,
+			PublishNotReadyAddresses: true,
 		},
 	}
 }

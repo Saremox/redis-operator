@@ -91,6 +91,13 @@ func (r *RedisFailoverChecker) CheckAllSlavesFromMaster(master string, rf *redis
 	// The loop labels every pod before it returns an error. Otherwise, one
 	// bad pod early in the list can stop the label of the new master. Then the
 	// master Service has no endpoint.
+	// A replica can report its master by the DNS name of the master pod.
+	masterHostname := ""
+	for _, rp := range rps.Items {
+		if rp.Status.PodIP == master {
+			masterHostname = GetRedisPodHostname(rf, rp.Name)
+		}
+	}
 	var wrong []*WrongMasterError
 	for _, rp := range rps.Items {
 		if rp.Status.PodIP == master {
@@ -119,7 +126,7 @@ func (r *RedisFailoverChecker) CheckAllSlavesFromMaster(master string, rf *redis
 			podErrorLogf(logger, &rp)("Get slave of master failed, maybe this node is not ready, pod ip: %s: %v", rp.Status.PodIP, err)
 			continue
 		}
-		if slave != "" && slave != master {
+		if slave != "" && slave != master && slave != masterHostname {
 			wrong = append(wrong, &WrongMasterError{Pod: rp.Name, IP: rp.Status.PodIP, Master: master, Has: slave})
 		}
 	}

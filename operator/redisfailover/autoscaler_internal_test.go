@@ -805,7 +805,7 @@ func TestHandleReadsTheAutoscalerStateBeforeEnsure(t *testing.T) {
 			var calls []string
 			at.mk.On("GetConfigMap", "testns", autoscaleCM).Once().Run(func(mock.Arguments) { calls = append(calls, "GetConfigMap") }).Return(nil, test.readErr)
 			mrfs := &mRFService.RedisFailoverClient{}
-			mrfs.On("EnsureNotPresentRedisService", mock.Anything).Maybe().Run(func(mock.Arguments) { calls = append(calls, "Ensure") }).Return(stop)
+			mrfs.On("EnsureRedisService", mock.Anything, mock.Anything, mock.Anything).Maybe().Run(func(mock.Arguments) { calls = append(calls, "Ensure") }).Return(stop)
 			at.h.rfService = mrfs
 			if at.rf.AutoscalingEnabled() {
 				at.mrec.On("SetClusterError", "testns", "test").Once()
@@ -1073,10 +1073,8 @@ func TestHandleUsesTheEffectiveLimit(t *testing.T) {
 		}
 	}
 	mrfs := &mRFService.RedisFailoverClient{}
-	for _, ensure := range []string{"EnsureNotPresentRedisService", "EnsureNotPresentSentinelResources"} {
-		mrfs.On(ensure, mock.Anything).Once().Run(capture(ensure)).Return(nil)
-	}
-	for _, ensure := range []string{"EnsureRedisMasterService", "EnsureRedisSlaveService", "EnsureRedisShutdownConfigMap", "EnsureRedisReadinessConfigMap", "EnsureRedisConfigMap", "EnsureRedisStatefulset"} {
+	mrfs.On("EnsureNotPresentSentinelResources", mock.Anything).Once().Run(capture("EnsureNotPresentSentinelResources")).Return(nil)
+	for _, ensure := range []string{"EnsureRedisService", "EnsureRedisMasterService", "EnsureRedisSlaveService", "EnsureRedisShutdownConfigMap", "EnsureRedisReadinessConfigMap", "EnsureRedisConfigMap", "EnsureRedisStatefulset"} {
 		mrfs.On(ensure, mock.Anything, mock.Anything, mock.Anything).Once().Run(capture(ensure)).Return(nil)
 	}
 	at.h.rfService = mrfs

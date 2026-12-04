@@ -79,7 +79,7 @@ For each RedisFailover, the operator creates these resources in Kubernetes:
 
 - `rfr-<NAME>`: Redis configmap
 - `rfr-<NAME>`: Redis statefulset
-- `rfr-<NAME>`: Redis service (if `redis.exporter.enabled` is `true`)
+- `rfr-<NAME>`: Redis headless service, which gives each Redis pod the DNS name `<pod>.rfr-<NAME>.<namespace>.svc`
 - `rfrm-<NAME>`: Redis master service
 - `rfrs-<NAME>`: Redis replica service
 - `rfr-s-<NAME>`: Redis shutdown script configmap (if `redis.shutdownConfigMap` is not set)

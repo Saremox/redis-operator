@@ -91,7 +91,7 @@ By default, the Sentinel pods have no annotations. The Redis pods have the `redi
 To add pod annotations, set `podAnnotations` in the `redis` or `sentinel` spec. See the [custom annotations example file](../example/redisfailover/custom-annotations.yaml).
 
 ## Custom Service Annotations
-By default, the `rfr-<NAME>` service has the `prometheus.io/scrape`, `prometheus.io/port` and `prometheus.io/path` annotations. This service exists only when `redis.exporter.enabled` is `true`. The other services have no annotations.
+When `redis.exporter.enabled` is `true`, the `rfr-<NAME>` service has the `prometheus.io/scrape`, `prometheus.io/port` and `prometheus.io/path` annotations. The other services have no annotations.
 
 To add service annotations, set `serviceAnnotations` in the `redis` or `sentinel` spec. See the [custom annotations example file](../example/redisfailover/custom-annotations.yaml).
 

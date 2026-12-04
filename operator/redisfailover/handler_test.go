@@ -120,7 +120,7 @@ func TestHandleSkipReconcileAnnotation(t *testing.T) {
 			if !test.expectSkip {
 				// Minimal Ensure() expectations for bootstrapping without exporter
 				// or sentinels (see TestEnsure in ensurer_test.go).
-				mrfs.On("EnsureNotPresentRedisService", rf).Once().Return(nil)
+				mrfs.On("EnsureRedisService", rf, mock.Anything, mock.Anything).Once().Return(nil)
 				mrfs.On("EnsureNotPresentSentinelResources", rf).Once().Return(nil)
 				mrfs.On("EnsureRedisMasterService", rf, mock.Anything, mock.Anything).Once().Return(nil)
 				mrfs.On("EnsureRedisSlaveService", rf, mock.Anything, mock.Anything).Once().Return(nil)
@@ -144,7 +144,7 @@ func TestHandleSkipReconcileAnnotation(t *testing.T) {
 			if test.expectSkip {
 				// None of Ensure/CheckAndHeal's underlying calls should have
 				// happened.
-				mrfs.AssertNotCalled(t, "EnsureNotPresentRedisService", mock.Anything)
+				mrfs.AssertNotCalled(t, "EnsureRedisService", mock.Anything, mock.Anything, mock.Anything)
 				mrfs.AssertNotCalled(t, "EnsureRedisStatefulset", mock.Anything, mock.Anything, mock.Anything)
 				mrfc.AssertNotCalled(t, "IsRedisRunning", mock.Anything)
 				mrfh.AssertNotCalled(t, "SetOldestAsMaster", mock.Anything)
@@ -228,7 +228,7 @@ func TestHandleValidateError(t *testing.T) {
 	assert.Equal(redisfailoverv1.NotHealthyState, written.State)
 	assert.Equal(err.Error(), written.Message)
 	assert.NotEqual("2026-01-01T00:00:00Z", written.LastChanged)
-	mrfs.AssertNotCalled(t, "EnsureNotPresentRedisService", mock.Anything)
+	mrfs.AssertNotCalled(t, "EnsureRedisService", mock.Anything, mock.Anything, mock.Anything)
 	mrfc.AssertNotCalled(t, "IsRedisRunning", mock.Anything)
 
 	// An unchanged error is not written again.
@@ -255,7 +255,7 @@ func TestHandleEnsureError(t *testing.T) {
 
 	// Only the very first Ensure() call is mocked, and it fails - nothing
 	// after it (in Ensure or CheckAndHeal) should ever be invoked.
-	mrfs.On("EnsureNotPresentRedisService", rf).Once().Return(ensureErr)
+	mrfs.On("EnsureRedisService", rf, mock.Anything, mock.Anything).Once().Return(ensureErr)
 	mk.On("PatchRedisFailoverFinalizers", mock.Anything, rf.Namespace, rf.Name, mock.Anything, mock.Anything).Once().Return(nil)
 
 	handler := rfOperator.NewRedisFailoverHandler(config, mrfs, mrfc, mrfh, mk, metrics.Dummy, log.Dummy)
@@ -281,7 +281,7 @@ func TestHandleEnsureNameConflict(t *testing.T) {
 	mrfh := &mRFService.RedisFailoverHeal{}
 	mrfh.On("AbortOrphanedFailover", mock.Anything, mock.Anything).Maybe().Return(false, nil)
 	mrfs := &mRFService.RedisFailoverClient{}
-	mrfs.On("EnsureNotPresentRedisService", rf).Once().Return(conflict)
+	mrfs.On("EnsureRedisService", rf, mock.Anything, mock.Anything).Once().Return(conflict)
 	mk.On("PatchRedisFailoverFinalizers", fromReconcile, rf.Namespace, rf.Name, mock.Anything, mock.Anything).Once().Return(nil)
 	var written redisfailoverv1.RedisFailoverStatus
 	mk.On("UpdateRedisFailoverStatus", fromReconcile, rf.Namespace, rf, mock.Anything).Once().Run(func(args mock.Arguments) {
@@ -322,7 +322,7 @@ func TestHandleCheckAndHealError(t *testing.T) {
 	mrfh.On("ApplySentinelPassword", mock.Anything, mock.Anything).Maybe().Return(true, nil)
 	mrfs := &mRFService.RedisFailoverClient{}
 
-	mrfs.On("EnsureNotPresentRedisService", rf).Once().Return(nil)
+	mrfs.On("EnsureRedisService", rf, mock.Anything, mock.Anything).Once().Return(nil)
 	mrfs.On("EnsureNotPresentSentinelResources", rf).Once().Return(nil)
 	mrfs.On("EnsureRedisMasterService", rf, mock.Anything, mock.Anything).Once().Return(nil)
 	mrfs.On("EnsureRedisSlaveService", rf, mock.Anything, mock.Anything).Once().Return(nil)
@@ -427,7 +427,7 @@ func TestHandleGetLabelsWhitelistFiltering(t *testing.T) {
 				return true
 			})
 
-			mrfs.On("EnsureNotPresentRedisService", rf).Once().Return(nil)
+			mrfs.On("EnsureRedisService", rf, mock.Anything, mock.Anything).Once().Return(nil)
 			mrfs.On("EnsureNotPresentSentinelResources", rf).Once().Return(nil)
 			mrfs.On("EnsureRedisMasterService", rf, captureLabels, mock.Anything).Once().Return(nil)
 			mrfs.On("EnsureRedisSlaveService", rf, mock.Anything, mock.Anything).Once().Return(nil)
@@ -485,7 +485,7 @@ func TestHandleAddsFinalizerOnFreshRF(t *testing.T) {
 	// CheckAndHeal always defers updateStatus, on every return path.
 	mk.On("UpdateRedisFailoverStatus", fromReconcile, mock.Anything, mock.Anything, mock.Anything).Return()
 
-	mrfs.On("EnsureNotPresentRedisService", rf).Once().Return(nil)
+	mrfs.On("EnsureRedisService", rf, mock.Anything, mock.Anything).Once().Return(nil)
 	mrfs.On("EnsureNotPresentSentinelResources", rf).Once().Return(nil)
 	mrfs.On("EnsureRedisMasterService", rf, mock.Anything, mock.Anything).Once().Return(nil)
 	mrfs.On("EnsureRedisSlaveService", rf, mock.Anything, mock.Anything).Once().Return(nil)
@@ -538,7 +538,7 @@ func TestHandleDeletionCleansUpMetricsAndRemovesFinalizer(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal([]string{rf.Namespace + "/" + rf.Name}, mClient.deleteClusterCalls)
 	mk.AssertExpectations(t)
-	mrfs.AssertNotCalled(t, "EnsureNotPresentRedisService", mock.Anything)
+	mrfs.AssertNotCalled(t, "EnsureRedisService", mock.Anything, mock.Anything, mock.Anything)
 	mrfc.AssertNotCalled(t, "IsRedisRunning", mock.Anything)
 }
 
@@ -570,7 +570,7 @@ func TestHandleDeletionWithoutFinalizerIsNoop(t *testing.T) {
 	require.NoError(t, err)
 	assert.Empty(mClient.deleteClusterCalls)
 	mk.AssertNotCalled(t, "PatchRedisFailoverFinalizers", mock.Anything, mock.Anything, mock.Anything, mock.Anything, mock.Anything)
-	mrfs.AssertNotCalled(t, "EnsureNotPresentRedisService", mock.Anything)
+	mrfs.AssertNotCalled(t, "EnsureRedisService", mock.Anything, mock.Anything, mock.Anything)
 	mrfc.AssertNotCalled(t, "IsRedisRunning", mock.Anything)
 }
 
@@ -600,7 +600,7 @@ func TestHandleFinalizerRegistrationErrorPropagates(t *testing.T) {
 
 	assert.Equal(patchErr, err)
 	mk.AssertExpectations(t)
-	mrfs.AssertNotCalled(t, "EnsureNotPresentRedisService", mock.Anything)
+	mrfs.AssertNotCalled(t, "EnsureRedisService", mock.Anything, mock.Anything, mock.Anything)
 	mrfc.AssertNotCalled(t, "IsRedisRunning", mock.Anything)
 }
 
@@ -650,7 +650,7 @@ func TestHandleRecordsClusterMetrics(t *testing.T) {
 		{
 			name: "successful reconcile reports cluster OK",
 			setup: func(rf *redisfailoverv1.RedisFailover, mrfs *mRFService.RedisFailoverClient, mrfc *mRFService.RedisFailoverCheck) {
-				mrfs.On("EnsureNotPresentRedisService", rf).Once().Return(nil)
+				mrfs.On("EnsureRedisService", rf, mock.Anything, mock.Anything).Once().Return(nil)
 				mrfs.On("EnsureNotPresentSentinelResources", rf).Once().Return(nil)
 				mrfs.On("EnsureRedisMasterService", rf, mock.Anything, mock.Anything).Once().Return(nil)
 				mrfs.On("EnsureRedisSlaveService", rf, mock.Anything, mock.Anything).Once().Return(nil)
@@ -677,7 +677,7 @@ func TestHandleRecordsClusterMetrics(t *testing.T) {
 		{
 			name: "ensure failure reports cluster error",
 			setup: func(rf *redisfailoverv1.RedisFailover, mrfs *mRFService.RedisFailoverClient, _ *mRFService.RedisFailoverCheck) {
-				mrfs.On("EnsureNotPresentRedisService", rf).Once().Return(errors.New("ensure boom"))
+				mrfs.On("EnsureRedisService", rf, mock.Anything, mock.Anything).Once().Return(errors.New("ensure boom"))
 			},
 			wantMethod: "SetClusterError",
 		},

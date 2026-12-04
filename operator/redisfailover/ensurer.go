@@ -8,17 +8,10 @@ import (
 )
 
 // Ensure creates or updates the resources of a RedisFailover. It also deletes
-// the resources of a disabled part: the exporter Service and the Sentinel
-// resources.
+// the Sentinel resources when Sentinel is disabled.
 func (r *RedisFailoverHandler) Ensure(rf *redisfailoverv1.RedisFailover, labels map[string]string, or []metav1.OwnerReference, metricsClient metrics.Recorder) error {
-	if rf.Spec.Redis.Exporter.Enabled {
-		if err := r.rfService.EnsureRedisService(rf, labels, or); err != nil {
-			return err
-		}
-	} else {
-		if err := r.rfService.EnsureNotPresentRedisService(rf); err != nil {
-			return err
-		}
+	if err := r.rfService.EnsureRedisService(rf, labels, or); err != nil {
+		return err
 	}
 
 	sentinelsAllowed := rf.SentinelsAllowed()
