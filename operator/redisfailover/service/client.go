@@ -86,7 +86,9 @@ func (r *RedisFailoverKubeClient) EnsureSentinelConfigMap(rf *redisfailoverv1.Re
 // EnsureSentinelDeployment makes sure the sentinel deployment exists in the desired state.
 func (r *RedisFailoverKubeClient) EnsureSentinelDeployment(rf *redisfailoverv1.RedisFailover, labels map[string]string, ownerRefs []metav1.OwnerReference) error {
 	if !rf.Spec.Sentinel.DisablePodDisruptionBudget {
-		if err := r.ensurePodDisruptionBudget(rf, sentinelName, sentinelRoleName, rf.Spec.Sentinel.PodDisruptionBudgetMinAvailable, labels, ownerRefs, rf.Spec.Sentinel.Replicas); err != nil {
+		// A drain must leave a quorum of Sentinels, or no failover can start.
+		minAvailable := pdbMinAvailable(rf.Spec.Sentinel.PodDisruptionBudgetMinAvailable, rf.Spec.Sentinel.Replicas, getQuorum(rf))
+		if err := r.ensurePodDisruptionBudget(rf, sentinelName, sentinelRoleName, minAvailable, labels, ownerRefs); err != nil {
 			return err
 		}
 	} else if err := r.deletePodDisruptionBudget(rf, sentinelName); err != nil {
@@ -146,7 +148,8 @@ func (r *RedisFailoverKubeClient) ensureSentinelServiceAccount(rf *redisfailover
 // EnsureRedisStatefulset makes sure the redis statefulset exists in the desired state.
 func (r *RedisFailoverKubeClient) EnsureRedisStatefulset(rf *redisfailoverv1.RedisFailover, labels map[string]string, ownerRefs []metav1.OwnerReference) error {
 	if !rf.Spec.Redis.DisablePodDisruptionBudget {
-		if err := r.ensurePodDisruptionBudget(rf, redisName, redisRoleName, rf.Spec.Redis.PodDisruptionBudgetMinAvailable, labels, ownerRefs, rf.Spec.Redis.Replicas); err != nil {
+		minAvailable := pdbMinAvailable(rf.Spec.Redis.PodDisruptionBudgetMinAvailable, rf.Spec.Redis.Replicas, 2)
+		if err := r.ensurePodDisruptionBudget(rf, redisName, redisRoleName, minAvailable, labels, ownerRefs); err != nil {
 			return err
 		}
 	} else if err := r.deletePodDisruptionBudget(rf, redisName); err != nil {
@@ -285,20 +288,23 @@ func (r *RedisFailoverKubeClient) EnsureRedisSlaveService(rf *redisfailoverv1.Re
 	return err
 }
 
+// pdbMinAvailable returns the PDB minAvailable of a component: the user's
+// override, else 1 for at most 2 replicas, else def. With 2 replicas, a
+// minAvailable of 2 would block every node drain.
+func pdbMinAvailable(override *intstr.IntOrString, replicas, def int32) intstr.IntOrString {
+	if override != nil {
+		return *override
+	}
+	if replicas <= 2 {
+		return intstr.FromInt32(1)
+	}
+	return intstr.FromInt32(def)
+}
+
 // ensurePodDisruptionBudget creates or updates a PDB for the given component.
-// replicas must be the replica count of the component being protected (not a different component).
-// minAvailableOverride, when non-nil, replaces the replicas-derived default.
-func (r *RedisFailoverKubeClient) ensurePodDisruptionBudget(rf *redisfailoverv1.RedisFailover, name, component string, minAvailableOverride *intstr.IntOrString, labels map[string]string, ownerRefs []metav1.OwnerReference, replicas int32) error {
+func (r *RedisFailoverKubeClient) ensurePodDisruptionBudget(rf *redisfailoverv1.RedisFailover, name, component string, minAvailable intstr.IntOrString, labels map[string]string, ownerRefs []metav1.OwnerReference) error {
 	name = generateName(name, rf.Name)
 	namespace := rf.Namespace
-
-	minAvailable := intstr.FromInt(2)
-	if replicas <= 2 {
-		minAvailable = intstr.FromInt(1)
-	}
-	if minAvailableOverride != nil {
-		minAvailable = *minAvailableOverride
-	}
 
 	selectorLabels := generateSelectorLabels(component, rf.Name)
 	metaLabels := util.MergeLabels(labels, selectorLabels)

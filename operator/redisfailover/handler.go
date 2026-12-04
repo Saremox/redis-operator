@@ -27,6 +27,10 @@ const (
 	rfLabelManagedByKey     = "app.kubernetes.io/managed-by"
 	rfLabelNameKey          = "redisfailovers.databases.spotahome.com/name"
 	skipReconcileAnnotation = "redisfailovers.databases.spotahome.com/skip-reconcile"
+	// holdMasterRolloutAnnotation keeps the master pod on its revision while
+	// the rollout replaces the replicas. A user can then choose the time of
+	// the master handover, which interrupts the clients.
+	holdMasterRolloutAnnotation = "redisfailovers.databases.spotahome.com/hold-master-rollout"
 	// redisFailoverFinalizer makes the deletion of a RedisFailover visible to
 	// Handle. Without it, the object can leave the informer cache before
 	// Handle sees it, and rfController.process then calls Forget with the

@@ -45,7 +45,7 @@ func New(cfg Config, k8sService k8s.Services, k8sClient kubernetes.Interface, me
 	rfRetriever := NewRedisFailoverRetriever(cfg, k8sService)
 
 	logger = logger.WithField("operator", "redisfailover")
-	leRunner, err := newLeaseRunner(lockKey, lockNamespace, k8sClient, logger)
+	leRunner, err := newLeaseRunner(lockKey, lockNamespace, cfg, k8sClient, logger)
 	if err != nil {
 		return nil, err
 	}

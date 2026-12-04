@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"path/filepath"
 	"regexp"
+	"time"
 
 	"github.com/saremox/redis-operator/operator/redisfailover"
 	"k8s.io/client-go/util/homedir"
@@ -25,6 +26,9 @@ type CMDFlags struct {
 	DisconnectClientsOnDemotion bool
 	WatchAuthSecrets            bool
 	EnablePprof                 bool
+	LeaderElectionLeaseDuration time.Duration
+	LeaderElectionRenewDeadline time.Duration
+	LeaderElectionRetryPeriod   time.Duration
 }
 
 // Init initializes and parse the flags.
@@ -45,6 +49,9 @@ func (c *CMDFlags) Init() {
 	flag.BoolVar(&c.DisconnectClientsOnDemotion, "disconnect-clients-on-demotion", true, "Close a redis pod's normal and pub/sub client connections when it stops being the master, so clients reconnect to the new master instead of staying on a replica")
 	flag.BoolVar(&c.WatchAuthSecrets, "watch-auth-secrets", false, "Apply an auth Secret (spec.auth.secretPath) change immediately, not at the next sync. This needs list and watch on secrets in all namespaces, which can read every Secret")
 	flag.BoolVar(&c.EnablePprof, "enable-pprof", false, "Serve the Go profiler on /debug/pprof/ at the listen address. The profiler has no authentication, so allow only trusted users to reach the listen address.")
+	flag.DurationVar(&c.LeaderElectionLeaseDuration, "leader-election-lease-duration", redisfailover.DefaultLeaderElectionLeaseDuration, "How long the other operator replicas wait before they take the leader lease from a leader that stopped renewing it. Must be a whole number of seconds and greater than --leader-election-renew-deadline")
+	flag.DurationVar(&c.LeaderElectionRenewDeadline, "leader-election-renew-deadline", redisfailover.DefaultLeaderElectionRenewDeadline, "How long the leader tries to renew the lease before it stops leading. Must be greater than 1.2 times --leader-election-retry-period")
+	flag.DurationVar(&c.LeaderElectionRetryPeriod, "leader-election-retry-period", redisfailover.DefaultLeaderElectionRetryPeriod, "The time between two attempts to acquire or renew the leader lease")
 	flag.Parse()
 
 	if _, err := regexp.Compile(c.SupportedNamespacesRegex); err != nil {
@@ -62,5 +69,9 @@ func (c *CMDFlags) ToRedisOperatorConfig() redisfailover.Config {
 		SupportedNamespacesRegex: c.SupportedNamespacesRegex,
 		KeepClientsOnDemotion:    !c.DisconnectClientsOnDemotion,
 		WatchAuthSecrets:         c.WatchAuthSecrets,
+
+		LeaderElectionLeaseDuration: c.LeaderElectionLeaseDuration,
+		LeaderElectionRenewDeadline: c.LeaderElectionRenewDeadline,
+		LeaderElectionRetryPeriod:   c.LeaderElectionRetryPeriod,
 	}
 }

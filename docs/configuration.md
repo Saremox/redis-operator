@@ -25,7 +25,9 @@ spec:
         maxUnavailable: 1
 ```
 
-The `PodDisruptionBudget` `minAvailable` for each component defaults to `2`, or to `1` when the `replicas` of that component is `2` or less.
+The `PodDisruptionBudget` `minAvailable` of the Redis pods defaults to `2`.
+For the Sentinel pods, it defaults to the Sentinel quorum, `replicas/2+1`, so that a node drain leaves enough Sentinels to start a failover.
+For both components, it is `1` when the `replicas` of that component is `2` or less.
 To change it, set `redis.podDisruptionBudgetMinAvailable` or `sentinel.podDisruptionBudgetMinAvailable` to an integer or to a percentage string such as `"60%"`.
 
 ## Persistence
@@ -113,6 +115,24 @@ A spec change replaces the Redis pods one at a time: the replicas first and the 
 With Sentinel, the master pod waits until the Sentinel Deployment has finished its rollout and no Sentinel pod is `Terminating`. The shutdown script of the master asks a Sentinel for a failover. When that Sentinel stops during the failover, a second failover can lose writes. The status message during the wait is `the master pod replacement waits for the Sentinel rollout`. The wait ends after 10 minutes, so that a Sentinel rollout that does not finish cannot hold the master pod for ever. Then a Warning and the status message give the reason, and the master replacement continues.
 
 The same wait applies when a Sentinel pod is not available outside a rollout, for example a pod in `CrashLoopBackOff`. A restart of the operator starts the 10 minutes again, because the operator keeps the start of the wait in memory.
+
+## Manual operations
+
+Two annotations on the RedisFailover stop a part of the reconcile. The operator reads them at each reconcile, so a change applies without a restart of the operator. Only the value `"true"` has an effect.
+
+- `redisfailovers.databases.spotahome.com/skip-reconcile` stops each reconcile after the finalizer step. The operator does not change the objects, the pods or Redis. Use it to repair a cluster by hand.
+- `redisfailovers.databases.spotahome.com/hold-master-rollout` lets a rollout replace the replicas, but keeps the master pod on its old revision. Use it to select the time of the master handover, because the handover interrupts the clients. An in-place resize of the master needs no handover, so the annotation does not hold it. During bootstrap, the annotation has no effect.
+
+To hold the master during a spec change:
+
+1. Set the annotation:
+   `kubectl annotate redisfailover <NAME> redisfailovers.databases.spotahome.com/hold-master-rollout=true`
+2. Apply the spec change.
+3. Wait until the status message contains `the redisfailovers.databases.spotahome.com/hold-master-rollout annotation holds master pod <POD> on revision <REVISION>`. All replicas then have the new spec, are ready and are in sync.
+4. At the time of your maintenance window, remove the annotation:
+   `kubectl annotate redisfailover <NAME> redisfailovers.databases.spotahome.com/hold-master-rollout-`
+
+The next reconcile then replaces the master with the normal handover. The hold is not a wait, so the 10 minute stall message does not apply. An autoscaler step does not start while the master is on the old revision. A step changes only the memory limit, so the master takes it in place when the kubelet allows it. The hold has no effect on a failover. When Sentinel or the operator makes a replica the new master, the rollout replaces the old master as a replica.
 
 ## Pod updates with one Redis pod
 

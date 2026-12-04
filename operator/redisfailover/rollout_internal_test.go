@@ -257,6 +257,61 @@ func TestUpdateRedisesPodsKeepsWaitingAcrossErrors(t *testing.T) {
 	}
 }
 
+func TestUpdateRedisesPodsHoldsTheMaster(t *testing.T) {
+	const held = "the redisfailovers.databases.spotahome.com/hold-master-rollout annotation holds master pod rfr-test-0 on revision old"
+	tests := []struct {
+		name   string
+		value  string
+		action rfservice.ResizeAction
+		held   bool
+	}{
+		{name: "true", value: "true", action: rfservice.ResizeRecreate, held: true},
+		{name: "true with an in-place resize", value: "true", action: rfservice.ResizeWaiting},
+		{name: "false", value: "false", action: rfservice.ResizeRecreate},
+		{name: "yes", value: "yes", action: rfservice.ResizeRecreate},
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			rt := newRolloutTest(t)
+			rt.synced = true
+			rt.pods[1].Status.Conditions = podReady
+			rt.rf.Annotations = map[string]string{holdMasterRolloutAnnotation: test.value}
+			resize := func() {
+				rt.heal.On("ResizePodInPlace", rt.rf, "rfr-test-0", "new", rfservice.AutoscalerLimits{}).Once().Return(rfservice.ResizeResult{Action: test.action}, nil)
+			}
+			handover := func() {
+				rt.check.On("GetBestReplicaForPromotion", rt.rf).Once().Return(&rfservice.ReplicaInfo{IP: "10.0.0.2", PodName: "rfr-test-1", Synced: true}, nil)
+				rt.heal.On("HandOverMaster", "10.0.0.1", "10.0.0.2", rt.rf).Once().Return(rfservice.HandoverDone, nil)
+				rt.heal.On("PromoteBestReplica", "10.0.0.2", rt.rf).Once().Return(nil)
+			}
+			if !test.held {
+				resize()
+				if test.action == rfservice.ResizeRecreate {
+					handover()
+				}
+				assert.Empty(t, rt.update(""))
+				rt.heal.AssertExpectations(t)
+				return
+			}
+
+			// The hold is no stalled wait, so the message stays the same.
+			resize()
+			assert.Equal(t, held, rt.update(""))
+			rt.wait()
+			resize()
+			assert.Equal(t, "maxmemory kept at 100mb; "+held, rt.update("maxmemory kept at 100mb"))
+			rt.heal.AssertExpectations(t)
+
+			// Without the annotation, the master replacement continues.
+			delete(rt.rf.Annotations, holdMasterRolloutAnnotation)
+			resize()
+			handover()
+			assert.Empty(t, rt.update(""))
+			rt.heal.AssertExpectations(t)
+		})
+	}
+}
+
 func TestRolloutWaitString(t *testing.T) {
 	assert.Equal(t, "pod rfr-test-1 is not ready", (&rolloutWait{pod: "rfr-test-1", reason: "not ready"}).String())
 	assert.Equal(t, "2 of 3 pods exist", (&rolloutWait{reason: "2 of 3 pods exist"}).String())
