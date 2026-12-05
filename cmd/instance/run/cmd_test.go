@@ -292,6 +292,21 @@ func TestRedisServerArgs(t *testing.T) {
 	}
 }
 
+func TestRedisServerArgsFileErrors(t *testing.T) {
+	dir := t.TempDir()
+	prevAuth, prevACL := authFile, aclFile
+	t.Cleanup(func() { authFile, aclFile = prevAuth, prevACL })
+	t.Setenv("REDIS_PASSWORD", "pw")
+
+	authFile, aclFile = filepath.Join(dir, "auth.conf"), filepath.Join(dir, "missing.acl")
+	_, err := redisServerArgs()
+	require.ErrorContains(t, err, "failed to read the ACL users file")
+
+	authFile, aclFile = filepath.Join(dir, "no-dir", "auth.conf"), ""
+	_, err = redisServerArgs()
+	require.ErrorContains(t, err, "failed to write the auth file")
+}
+
 // TestRedisQuoteRoundTrip checks that redis-server reads each quoted
 // password back unchanged.
 func TestRedisQuoteRoundTrip(t *testing.T) {
