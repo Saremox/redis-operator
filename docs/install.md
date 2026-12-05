@@ -154,6 +154,34 @@ In Sentinel mode, these gauges have the labels `namespace` and `name`:
 
 The operator counts an IP after two checks at least 90 seconds apart find it. No pod of the RedisFailover had that IP in the last 5 minutes. An alive peer with a run ID that the deleted Sentinel pod at its IP did not have counts without the 5 minutes. A value above `0` can show the Sentinels of two RedisFailovers in one group, because all RedisFailovers use the master name `mymaster`. It can also show an old IP of a deleted pod of this RedisFailover. See [Sentinel mode](logic.md#sentinel-mode).
 
+### Grafana dashboard
+
+The dashboard [`charts/redisoperator/dashboards/redisfailover.json`](../charts/redisoperator/dashboards/redisfailover.json) shows the health of one RedisFailover. It shows the operator metrics, the Redis exporter metrics and the Sentinel exporter metrics together. Import the file in Grafana, or set `grafanaDashboard.enabled=true` in the Helm chart. The chart then creates a ConfigMap for the Grafana dashboard sidecar.
+
+The dashboard needs these metrics:
+
+- The operator metrics. The chart collects them with `monitoring.enabled=true` and `monitoring.serviceMonitor=true`.
+- The exporter metrics, with `redis.exporter.enabled` and `sentinel.exporter.enabled` in the RedisFailover. The operator does not create a ServiceMonitor for them. Collect them with the labels `namespace` and `pod`, for example with this PodMonitor:
+
+  ```yaml
+  apiVersion: monitoring.coreos.com/v1
+  kind: PodMonitor
+  metadata:
+    name: redisfailover-exporters
+  spec:
+    namespaceSelector:
+      any: true
+    selector:
+      matchLabels:
+        app.kubernetes.io/part-of: redis-failover
+    podMetricsEndpoints:
+      - port: metrics
+  ```
+
+The operator metrics have a `namespace` label for the namespace of the RedisFailover. A ServiceMonitor without `honorLabels` renames it to `exported_namespace`, because the target also has a `namespace` label. The ServiceMonitor of the chart does this. Select the label in the "Namespace label" field of the dashboard. Use `namespace` with `honorLabels: true` or with the `prometheus.io` annotations.
+
+The dashboard finds the pods of a RedisFailover by their names, `rfr-<NAME>-<N>` and `rfs-<NAME>-...`. Without Sentinel, the Sentinel panels are empty. The dashboard in `example/grafana-dashboard` shows more details of the operator itself.
+
 ## Security notes
 
 The author of a RedisFailover controls the pods that the operator creates: containers, volumes, `hostPath`, `hostNetwork` and service account. Enforce the Pod Security Admission level `restricted`, or an admission policy, in each namespace where users create a RedisFailover.
