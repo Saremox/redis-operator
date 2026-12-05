@@ -109,6 +109,23 @@ monitoring:
     # serviceMonitorSelector of your Prometheus.
     name: unknown
 
+# The Grafana dashboard of one RedisFailover, from the metrics of the operator,
+# the Redis exporter and the Sentinel exporter. See docs/install.md.
+grafanaDashboard:
+  # true creates a ConfigMap with the dashboard. The Grafana dashboard sidecar
+  # imports each ConfigMap that has its label.
+  enabled: false
+  # The namespace of the ConfigMap. Defaults to the operator namespace. Set it
+  # when the sidecar watches only the namespace of Grafana.
+  namespace: ""
+  # Labels of the ConfigMap. Set the label that your sidecar watches. The
+  # Grafana and kube-prometheus-stack charts watch `grafana_dashboard`.
+  labels:
+    grafana_dashboard: "1"
+  # Annotations of the ConfigMap, for example the folder of the sidecar:
+  # `grafana_folder: Redis`.
+  annotations: {}
+
 # Annotations of the operator Deployment, its pods, the operator Service and
 # the registry Secret.
 annotations: {}

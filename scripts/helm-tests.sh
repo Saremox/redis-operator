@@ -176,6 +176,21 @@ manifest "${out}" Service t-redis-operator | grep -q 'targetPort: metrics' \
   || { echo "FAIL: Service does not forward to the metrics container port" >&2; fail=1; }
 [ ${fail} -eq 0 ]
 
+# Grafana rejects a dashboard that YAML indentation or a template change breaks.
+echo ">> Testing grafanaDashboard"
+out=$(helm template t ${chart} --kube-version "${kube_version}")
+[ -z "$(manifest "${out}" ConfigMap t-redis-operator-grafana-dashboard)" ] \
+  || { echo "FAIL: the chart creates the dashboard ConfigMap by default" >&2; fail=1; }
+out=$(helm template t ${chart} --kube-version "${kube_version}" --set grafanaDashboard.enabled=true \
+  --set grafanaDashboard.namespace=monitoring)
+doc=$(manifest "${out}" ConfigMap t-redis-operator-grafana-dashboard)
+grep -qx '    grafana_dashboard: "1"' <<<"${doc}" && grep -qx '  namespace: monitoring' <<<"${doc}" \
+  || { echo "FAIL: the dashboard ConfigMap has not the grafana_dashboard label and the namespace monitoring" >&2; fail=1; }
+sed -n '/^  redisfailover.json: |-$/,$p' <<<"${doc}" | tail -n +2 | sed 's/^    //' \
+  | python3 -c 'import json, sys; assert json.load(sys.stdin)["uid"]' \
+  || { echo "FAIL: the dashboard ConfigMap does not contain the dashboard JSON" >&2; fail=1; }
+[ ${fail} -eq 0 ]
+
 echo "> Chart OK"
 
 # Prints "sa <namespace>/<name>" for each ServiceAccount and "subject
