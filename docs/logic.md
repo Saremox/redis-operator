@@ -8,6 +8,7 @@ The operator creates each RedisFailover and the objects that it needs. These eve
 - A resync every `--sync-interval` seconds (default 30).
 - An event of one of its pods.
 - With `--watch-auth-secrets`, an event of the Secret in `auth.secretPath`.
+- With the annotation `redisfailovers.databases.spotahome.com/watch-sentinel-failover`, a `+switch-master` event of its Sentinels. See [Fast reaction to a Sentinel failover](configuration.md#fast-reaction-to-a-sentinel-failover).
 - The end of the operator-managed failover wait, `sentinel.failoverTimeout`. No pod event comes at that time.
 
 Each reconcile does these steps in this order:

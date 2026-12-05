@@ -52,6 +52,26 @@ The operator deletes the old workload when it has no pods. To go back, set `sent
 
 `sentinel.strategy` applies only to a `Deployment`. The `StatefulSet` replaces one Sentinel pod at a time, and waits until the new pod is ready.
 
+## Fast reaction to a Sentinel failover
+
+A Sentinel failover between two healthy pods changes no Kubernetes object. Thus the operator moves the label `redisfailovers-role=master` and the endpoint of the master Service `rfrm-<NAME>` only at the next resync, 30 seconds by default. Until then, clients of `rfrm-<NAME>` write to the old master, which is now a replica and refuses the writes.
+
+The annotation `redisfailovers.databases.spotahome.com/watch-sentinel-failover: "true"` starts a reconcile at each `+switch-master` event of the Sentinels:
+
+```yaml
+metadata:
+  annotations:
+    redisfailovers.databases.spotahome.com/watch-sentinel-failover: "true"
+```
+
+- The operator keeps one subscription for each RedisFailover, through the Sentinel Service `rfs-<NAME>.<namespace>.svc` on port 26379. Each Sentinel publishes the event, so one Sentinel is sufficient.
+- The event only starts a reconcile. The checks and the waits of the reconcile do not change, so the event cannot move the master label before the reconcile agrees.
+- After a lost connection, the operator connects again with a backoff from 1 second to 1 minute, and starts a reconcile because it can have lost an event. The resync stays the fallback.
+- Only the leader operator subscribes. The operator must resolve the cluster DNS name of the Service, so this does not work for an operator outside the cluster.
+- A NetworkPolicy must let the operator connect to the Sentinel pods on port 26379. The checks need this connection already.
+
+The annotation has an effect only with `sentinel.enabled: true`. The operator reads it at each reconcile.
+
 ## Persistence
 
 By default, Redis uses an `emptyDir` volume, so the data is lost when the pod is deleted.
