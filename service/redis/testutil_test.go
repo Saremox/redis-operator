@@ -23,6 +23,7 @@ package redis
 // ever be one.
 
 import (
+	"bytes"
 	"context"
 	"fmt"
 	"net"
@@ -35,7 +36,7 @@ import (
 	"testing"
 	"time"
 
-	rediscli "github.com/go-redis/redis/v8"
+	rediscli "github.com/redis/go-redis/v9"
 )
 
 const testLoopbackIP = "127.0.0.1"
@@ -461,4 +462,19 @@ func pointSharedSentinelAt(t *testing.T, sentinel *redisProc, masterIP string, m
 func restoreSharedSentinel(t *testing.T, env *sharedEnv) {
 	t.Helper()
 	pointSharedSentinelAt(t, env.sentinel, env.master.IP, env.master.Port, 1)
+}
+
+// readCommand reads the next command from a fake server's conn into buf. It
+// answers the HELLO that go-redis sends on connect with an empty reply, so the
+// fake sees only the commands of the client.
+func readCommand(conn net.Conn, buf []byte) (int, error) {
+	for {
+		n, err := conn.Read(buf)
+		if err != nil || !bytes.Contains(bytes.ToUpper(buf[:n]), []byte("HELLO")) {
+			return n, err
+		}
+		if _, err := conn.Write([]byte("*0\r\n")); err != nil {
+			return 0, err
+		}
+	}
 }
