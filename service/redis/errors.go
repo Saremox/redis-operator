@@ -7,7 +7,7 @@ import (
 	"net/url"
 	"strings"
 
-	rediscli "github.com/go-redis/redis/v8"
+	rediscli "github.com/redis/go-redis/v9"
 	"github.com/saremox/redis-operator/metrics"
 )
 

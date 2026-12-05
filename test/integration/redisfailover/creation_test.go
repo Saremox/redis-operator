@@ -12,7 +12,7 @@ import (
 	"testing"
 	"time"
 
-	rediscli "github.com/go-redis/redis/v8"
+	rediscli "github.com/redis/go-redis/v9"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -428,6 +428,5 @@ func (c *clients) testCustomConfig(t *testing.T) {
 	values, err := result.Result()
 	assert.NoError(err)
 
-	assert.Len(values, 2)
-	assert.Empty(values[1])
+	assert.Equal(map[string]string{"save": ""}, values)
 }

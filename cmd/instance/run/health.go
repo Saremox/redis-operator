@@ -12,7 +12,7 @@ import (
 	"sync/atomic"
 	"time"
 
-	"github.com/go-redis/redis/v8"
+	"github.com/redis/go-redis/v9"
 
 	"github.com/saremox/redis-operator/version"
 )
@@ -151,12 +151,16 @@ func (h *HealthServer) Start(ctx context.Context) error {
 	h.listenAddr = listener.Addr()
 
 	// Create Redis client
+	// RESP2 and no CLIENT SETINFO keep the handshake that Redis 6.2 and 7.0
+	// accept without errors. INFO reads the same on both protocols.
 	h.client = redis.NewClient(&redis.Options{
-		Addr:         net.JoinHostPort(h.redisAddr, h.redisPort),
-		Password:     h.redisPassword,
-		DialTimeout:  redisConnectTimeout,
-		ReadTimeout:  redisCommandTimeout,
-		WriteTimeout: redisCommandTimeout,
+		Addr:            net.JoinHostPort(h.redisAddr, h.redisPort),
+		Password:        h.redisPassword,
+		Protocol:        2,
+		DisableIdentity: true,
+		DialTimeout:     redisConnectTimeout,
+		ReadTimeout:     redisCommandTimeout,
+		WriteTimeout:    redisCommandTimeout,
 	})
 
 	// Set up HTTP routes

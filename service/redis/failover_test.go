@@ -9,7 +9,7 @@ import (
 	"testing"
 	"time"
 
-	rediscli "github.com/go-redis/redis/v8"
+	rediscli "github.com/redis/go-redis/v9"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -330,7 +330,7 @@ func TestGetRunIDErrors(t *testing.T) {
 			return
 		}
 		defer func() { _ = conn.Close() }()
-		_, _ = conn.Read(make([]byte, 1024))
+		_, _ = readCommand(conn, make([]byte, 1024))
 		_, _ = conn.Write([]byte("$5\r\nfoo:1\r\n"))
 	}()
 	host, p, err := net.SplitHostPort(l.Addr().String())
@@ -368,7 +368,7 @@ func fakeServer(t *testing.T, reply string) (host, port string) {
 			}
 			go func() {
 				defer func() { _ = conn.Close() }()
-				_, _ = conn.Read(make([]byte, 1024))
+				_, _ = readCommand(conn, make([]byte, 1024))
 				if reply != "" {
 					_, _ = conn.Write([]byte(reply))
 				}
