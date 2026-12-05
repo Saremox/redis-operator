@@ -51,6 +51,7 @@ type rfController struct {
 	rfInformer     cache.SharedIndexInformer
 	podInformer    cache.SharedIndexInformer
 	secretInformer cache.SharedIndexInformer // nil without a Secret watch
+	sentinelWatch  *sentinelWatcher          // nil in tests
 	queue          workqueue.TypedInterface[string]
 	workers        int
 	leRunner       leaderRunner
@@ -338,12 +339,18 @@ func (c *rfController) process(ctx context.Context, key string) (err error) {
 		return fmt.Errorf("get %s from the informer cache: %w", key, err)
 	}
 	if !exists {
+		if c.sentinelWatch != nil {
+			c.sentinelWatch.stop(key)
+		}
 		c.handler.Forget(key)
 		return nil
 	}
 	object, ok := obj.(runtime.Object)
 	if !ok {
 		return fmt.Errorf("object %s is a %T, not a runtime.Object", key, obj)
+	}
+	if rf, ok := obj.(*redisfailoverv1.RedisFailover); ok && c.sentinelWatch != nil {
+		c.sentinelWatch.sync(ctx, key, rf)
 	}
 	// The handler changes the object, and the informer cache shares it.
 	return c.handler.Handle(ctx, object.DeepCopyObject())

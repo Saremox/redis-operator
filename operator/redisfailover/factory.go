@@ -60,6 +60,7 @@ func New(cfg Config, k8sService k8s.Services, k8sClient kubernetes.Interface, me
 	}
 	// The handler requeues from checks that have no context.
 	rfHandler.requeue = func(key string, after time.Duration) { c.enqueueAfter(context.Background(), key, after) }
+	c.sentinelWatch = newSentinelWatcher(redis.WatchSwitchMaster, func(key string) { c.enqueue(context.Background(), key) }, logger)
 	return c, nil
 }
 
