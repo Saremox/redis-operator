@@ -11,9 +11,11 @@ import (
 	"time"
 
 	corev1 "k8s.io/api/core/v1"
+	"k8s.io/apimachinery/pkg/api/meta"
 	"k8s.io/apimachinery/pkg/api/resource"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/runtime"
+	"k8s.io/client-go/tools/record"
 
 	redisfailoverv1 "github.com/saremox/redis-operator/api/redisfailover/v1"
 	"github.com/saremox/redis-operator/log"
@@ -60,6 +62,8 @@ type RedisFailoverHandler struct {
 	rfHealer   rfservice.RedisFailoverHeal
 	mClient    metrics.Recorder
 	logger     log.Logger
+	// events is nil until New connects the recorder.
+	events record.EventRecorder
 	// passwords holds a passwordState per namespace/name, so a changed secret
 	// can be applied with the old password.
 	passwords sync.Map
@@ -198,6 +202,7 @@ func (r *RedisFailoverHandler) Handle(ctx context.Context, obj runtime.Object) e
 	if rf.Annotations[skipReconcileAnnotation] == "true" {
 		r.logger.WithField("redisfailover", rf.Name).WithField("namespace", rf.Namespace).
 			Infof("skip-reconcile annotation set to true, skipping reconciliation")
+		r.reportPaused(ctx, rf)
 		return nil
 	}
 
@@ -319,19 +324,40 @@ func (r *RedisFailoverHandler) getLabels(rf *redisfailoverv1.RedisFailover) map[
 // status. The operator does not reconcile such a RedisFailover, so the last
 // status can be wrong.
 func (r *RedisFailoverHandler) reportInvalid(ctx context.Context, rf *redisfailoverv1.RedisFailover, err error) {
-	status := redisfailoverv1.RedisFailoverStatus{
+	observed := rf.Status
+	rf.Status = redisfailoverv1.RedisFailoverStatus{
 		State:       redisfailoverv1.NotHealthyState,
 		Message:     err.Error(),
-		LastChanged: rf.Status.LastChanged,
-		Autoscaling: rf.Status.Autoscaling,
+		LastChanged: observed.LastChanged,
+		Autoscaling: observed.Autoscaling,
 	}
-	if rf.Status == status {
+	if observed.State != rf.Status.State {
+		rf.Status.LastChanged = time.Now().Format(time.RFC3339)
+	}
+	setConditions(rf, observed, true)
+	r.recordConditionEvents(rf, observed.Conditions)
+	if statusEqual(rf.Status, observed) {
 		return
 	}
-	if rf.Status.State != status.State {
-		status.LastChanged = time.Now().Format(time.RFC3339)
+	r.k8sservice.UpdateRedisFailoverStatus(ctx, rf.Namespace, rf, metav1.PatchOptions{})
+}
+
+// reportPaused shows the skip-reconcile annotation as a condition. The
+// annotation can stay for days, so the operator writes and records only
+// a change.
+func (r *RedisFailoverHandler) reportPaused(ctx context.Context, rf *redisfailoverv1.RedisFailover) {
+	paused := metav1.Condition{
+		Type:               redisfailoverv1.ConditionReconciliationPaused,
+		Status:             metav1.ConditionTrue,
+		Reason:             redisfailoverv1.ReasonSkipReconcile,
+		Message:            "the " + skipReconcileAnnotation + " annotation stops the reconcile",
+		ObservedGeneration: rf.Generation,
 	}
-	rf.Status = status
+	if meta.IsStatusConditionTrue(rf.Status.Conditions, paused.Type) {
+		return
+	}
+	meta.SetStatusCondition(&rf.Status.Conditions, paused)
+	r.event(rf, corev1.EventTypeNormal, "ReconciliationPaused", paused.Message)
 	r.k8sservice.UpdateRedisFailoverStatus(ctx, rf.Namespace, rf, metav1.PatchOptions{})
 }
 

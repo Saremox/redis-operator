@@ -142,7 +142,7 @@ The same wait applies when a Sentinel pod is not available outside a rollout, fo
 
 Two annotations on the RedisFailover stop a part of the reconcile. The operator reads them at each reconcile, so a change applies without a restart of the operator. Only the value `"true"` has an effect.
 
-- `redisfailovers.databases.spotahome.com/skip-reconcile` stops each reconcile after the finalizer step. The operator does not change the objects, the pods or Redis. Use it to repair a cluster by hand.
+- `redisfailovers.databases.spotahome.com/skip-reconcile` stops each reconcile after the finalizer step. The operator does not change the objects, the pods or Redis. Use it to repair a cluster by hand. The status shows the `ReconciliationPaused` condition while the annotation stays.
 - `redisfailovers.databases.spotahome.com/hold-master-rollout` lets a rollout replace the replicas, but keeps the master pod on its old revision. Use it to select the time of the master handover, because the handover interrupts the clients. An in-place resize of the master needs no handover, so the annotation does not hold it. During bootstrap, the annotation has no effect.
 
 To hold the master during a spec change:
@@ -208,3 +208,60 @@ To lose fewer writes:
 - Set `min-replicas-to-write 1` in `redis.customConfig`. The old master then refuses writes when its replicas disconnect. In a test with plain Redis, this reduced the loss from 11 seconds to 0.9 seconds. The master also refuses writes when no replica is connected.
 
 **Known limitation**: the wait for a master pod that stops finds the pod by its `redisfailovers-role=master` label. The operator sets this label only after it counts exactly one master. Sentinel can promote a pod that already stops. An example is a scale-down from 3 to 1 that removes two pods at the same time (`Parallel` pod management). That pod does not have the label yet, so nothing waits for it.
+
+## Status conditions and Events
+
+The status has the standard `conditions` list, so `kubectl wait`, Flux and Argo CD can read the health. The `state` and `message` fields stay.
+
+| Condition | `True` when | Reasons |
+|---|---|---|
+| `Ready` | The master and its replicas are healthy. | `Healthy`, `Initializing`, `NotHealthy`, `InvalidSpec` |
+| `Progressing` | The operator creates the cluster, heals it, or waits on a step such as a pod rollout. | `Initializing`, `Healing`, `Waiting`, `ReconcileComplete`, `InvalidSpec` |
+| `Degraded` | A RedisFailover that was ready before fails a check. The master can still serve clients. | `Healthy`, `Initializing`, `NotHealthy` |
+| `ReconciliationPaused` | The `skip-reconcile` annotation stops the reconcile. The other conditions keep the values of the last reconcile. | `SkipReconcileAnnotation` |
+
+The message of a condition is the status message. `status.observedGeneration` is the generation of the spec that the last reconcile used. Flux compares it with `metadata.generation`, so Flux does not use a status that is older than the spec.
+
+To wait for a ready RedisFailover:
+
+```bash
+kubectl wait redisfailover/<NAME> --for=condition=Ready --timeout=10m
+```
+
+Argo CD needs a health check for each custom resource. Add this check to the `argocd-cm` ConfigMap:
+
+```yaml
+data:
+  resource.customizations.health.databases.spotahome.com_RedisFailover: |
+    hs = {status = "Progressing", message = "Waiting for the operator"}
+    if obj.status == nil or obj.status.conditions == nil then
+      return hs
+    end
+    for _, c in ipairs(obj.status.conditions) do
+      if c.type == "ReconciliationPaused" and c.status == "True" then
+        return {status = "Suspended", message = c.message}
+      end
+    end
+    if obj.status.observedGeneration ~= obj.metadata.generation then
+      return hs
+    end
+    for _, c in ipairs(obj.status.conditions) do
+      if c.type == "Ready" then
+        if c.status == "True" then
+          hs.status = "Healthy"
+        elseif c.reason == "NotHealthy" or c.reason == "InvalidSpec" then
+          hs.status = "Degraded"
+        end
+        hs.message = c.message
+      end
+    end
+    return hs
+```
+
+The operator records Kubernetes Events on the RedisFailover. It records one Event for each change of the `Ready` reason, not one Event for each reconcile. It also records an Event for these steps: `MasterElected`, `Failover`, `FailoverFailed`, `MasterHandover`, `RolloutPodDeleted`, `SentinelReset`, `PasswordApplied`, `ReconciliationPaused` and `ReconciliationResumed`. To see them:
+
+```bash
+kubectl events --for redisfailover/<NAME>
+```
+
+The operator needs the `create` and `patch` permissions on `events`. The Helm chart and the kustomize manifests give them.

@@ -111,3 +111,10 @@ rules:
       - delete
       - get
       - update
+  - apiGroups:
+      - ""
+    resources:
+      - events
+    verbs:
+      - create
+      - patch

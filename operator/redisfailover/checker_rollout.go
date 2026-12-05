@@ -7,6 +7,7 @@ import (
 	"time"
 
 	appsv1 "k8s.io/api/apps/v1"
+	corev1 "k8s.io/api/core/v1"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	"k8s.io/apimachinery/pkg/types"
 	"k8s.io/utils/ptr"
@@ -176,6 +177,7 @@ func (r *RedisFailoverHandler) replaceStaleReplica(rf *redisfailoverv1.RedisFail
 			return nil, true, err
 		}
 		r.logger.WithField("namespace", rf.Namespace).WithField("name", rf.Name).WithField("revision", revision).WithField("pod", pod).Debug("deleted secondary pod")
+		r.event(rf, corev1.EventTypeNormal, eventRolloutPodDeleted, fmt.Sprintf("deleted replica pod %s, so that it starts on revision %s", pod, ssUR))
 		return nil, true, nil
 	}
 	return nil, false, nil
@@ -233,6 +235,7 @@ func (r *RedisFailoverHandler) replaceStaleMaster(rf *redisfailoverv1.RedisFailo
 		return nil, err
 	}
 	r.logger.WithField("namespace", rf.Namespace).WithField("name", rf.Name).WithField("revision", masterRevision).WithField("pod", master).Debug("deleted primary pod")
+	r.event(rf, corev1.EventTypeNormal, eventRolloutPodDeleted, fmt.Sprintf("deleted master pod %s, so that it starts on revision %s", master, ssUR))
 	return nil, nil
 }
 
