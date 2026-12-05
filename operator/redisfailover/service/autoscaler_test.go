@@ -43,7 +43,7 @@ func TestGeneratedObjectsIgnoreRecommend(t *testing.T) {
 	labels := map[string]string{"app": "test"}
 	ownerRefs := []metav1.OwnerReference{{Name: "test"}}
 
-	assert.Equal(t, generateRedisStatefulSet(plain, labels, ownerRefs, "pw"), generateRedisStatefulSet(recommend, labels, ownerRefs, "pw"))
+	assert.Equal(t, generateRedisStatefulSet(plain, labels, ownerRefs, "pw", ""), generateRedisStatefulSet(recommend, labels, ownerRefs, "pw", ""))
 	assert.Equal(t, generateSentinelDeployment(plain, labels, ownerRefs), generateSentinelDeployment(recommend, labels, ownerRefs))
 	assert.Equal(t, generateRedisConfigMap(plain, labels, ownerRefs), generateRedisConfigMap(recommend, labels, ownerRefs))
 	assert.Equal(t, generateRedisShutdownConfigMap(plain, labels, ownerRefs), generateRedisShutdownConfigMap(recommend, labels, ownerRefs))
@@ -101,7 +101,7 @@ func TestCheckerGetAutoscalerInfo(t *testing.T) {
 }
 
 func TestTemplateRedisMemoryLimit(t *testing.T) {
-	ss := generateRedisStatefulSet(autoscalerTestRF(t, nil), nil, nil, "pw")
+	ss := generateRedisStatefulSet(autoscalerTestRF(t, nil), nil, nil, "pw", "")
 	require.Len(t, ss.Spec.Template.Spec.Containers, 2, "redis and the exporter")
 	assert.Equal(t, int64(1<<30), TemplateRedisMemoryLimit(ss))
 

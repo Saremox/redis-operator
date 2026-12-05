@@ -49,6 +49,10 @@ func (r *RedisFailover) Validate() error {
 		return err
 	}
 
+	if err := r.validateACL(); err != nil {
+		return err
+	}
+
 	if r.Bootstrapping() {
 		if r.Spec.BootstrapNode.Host == "" {
 			return errors.New("BootstrapNode must include a host when provided")
@@ -64,6 +68,27 @@ func (r *RedisFailover) Validate() error {
 
 	r.setDefaults()
 
+	return nil
+}
+
+// validateACL rejects ACL users that would leave the default user without a
+// password, or that no instance manager would load.
+func (r *RedisFailover) validateACL() error {
+	if r.Spec.Auth.ACLSecretPath == "" {
+		return nil
+	}
+	if r.Spec.Auth.SecretPath == "" {
+		return errors.New("auth.aclSecretPath needs auth.secretPath")
+	}
+	if len(r.Spec.Redis.Command) > 0 {
+		return errors.New("auth.aclSecretPath needs an empty redis.command")
+	}
+	// ACL LOAD of an aclfile replaces all users, also those of the Secret.
+	for _, entry := range r.Spec.Redis.CustomConfig {
+		if key, _, _ := strings.Cut(strings.TrimSpace(entry), " "); strings.EqualFold(key, "aclfile") {
+			return errors.New("auth.aclSecretPath and an aclfile in redis.customConfig cannot be used together")
+		}
+	}
 	return nil
 }
 

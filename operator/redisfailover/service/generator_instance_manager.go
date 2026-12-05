@@ -3,6 +3,7 @@ package service
 import (
 	"fmt"
 	"os"
+	"path"
 	"strconv"
 
 	corev1 "k8s.io/api/core/v1"
@@ -10,6 +11,7 @@ import (
 	"k8s.io/apimachinery/pkg/util/intstr"
 
 	redisfailoverv1 "github.com/saremox/redis-operator/api/redisfailover/v1"
+	"github.com/saremox/redis-operator/service/k8s"
 	"github.com/saremox/redis-operator/version"
 )
 
@@ -31,6 +33,11 @@ const (
 	instanceManagerHealthPort  = 8080
 	instanceManagerHealthzPath = "/healthz"
 	instanceManagerReadyzPath  = "/readyz"
+
+	redisAuthVolumeName = "redis-auth"
+	redisAuthFile       = "/redis-auth/auth.conf"
+	redisACLVolumeName  = "redis-acl"
+	redisACLMountPath   = "/redis-acl"
 )
 
 // instanceManagerEnabled reports whether the Redis pods run the instance
@@ -134,7 +141,9 @@ func instanceManagerReadinessProbe() *corev1.Probe {
 
 // instanceManagerCommand starts the manager. The password is in no ConfigMap
 // and in no pod command: the manager reads REDIS_PASSWORD from its
-// environment and gives requirepass and masterauth to redis-server.
+// environment and writes requirepass and masterauth to the auth file, which
+// redis-server includes. An argument of redis-server would show the password
+// in /proc/<pid>/cmdline to each process in the pod.
 //
 // The flags carry what ready.sh and the probes of the pod would otherwise
 // hold: the Redis port and the window in which a replica stays ready after
@@ -144,13 +153,58 @@ func instanceManagerReadinessProbe() *corev1.Probe {
 // The kubelet ends the pod at terminationGracePeriodSeconds, and a stop-time
 // save then keeps its whole window.
 func instanceManagerCommand(rf *redisfailoverv1.RedisFailover) []string {
-	return []string{
+	cmd := []string{
 		fmt.Sprintf("%s/%s", instanceManagerMountPath, instanceManagerBinaryName),
 		"run",
 		"--redis-conf", fmt.Sprintf("/redis/%s", redisConfigFileName),
 		"--redis-port", strconv.Itoa(int(rf.Spec.Redis.Port)),
 		"--max-link-down", fmt.Sprintf("%ds", redisReadinessMaxLinkDownSeconds(rf)),
 	}
+	if rf.Spec.Auth.SecretPath != "" {
+		cmd = append(cmd, "--auth-file", redisAuthFile)
+	}
+	if rf.Spec.Auth.ACLSecretPath != "" {
+		cmd = append(cmd, "--acl-users-file", redisACLMountPath+"/"+k8s.RedisACLUsersKey)
+	}
+	return cmd
+}
+
+// redisAuthVolumes returns the volumes of the auth file and of the ACL
+// users. The auth file is on a tmpfs, so the password is never on a disk.
+func redisAuthVolumes(rf *redisfailoverv1.RedisFailover) []corev1.Volume {
+	var volumes []corev1.Volume
+	if rf.Spec.Auth.SecretPath != "" {
+		volumes = append(volumes, corev1.Volume{
+			Name: redisAuthVolumeName,
+			VolumeSource: corev1.VolumeSource{
+				EmptyDir: &corev1.EmptyDirVolumeSource{
+					Medium:    corev1.StorageMediumMemory,
+					SizeLimit: new(resource.MustParse("1Mi")),
+				},
+			},
+		})
+	}
+	if rf.Spec.Auth.ACLSecretPath != "" {
+		volumes = append(volumes, corev1.Volume{
+			Name: redisACLVolumeName,
+			VolumeSource: corev1.VolumeSource{
+				Secret: &corev1.SecretVolumeSource{SecretName: rf.Spec.Auth.ACLSecretPath},
+			},
+		})
+	}
+	return volumes
+}
+
+// redisAuthVolumeMounts mounts the volumes of redisAuthVolumes.
+func redisAuthVolumeMounts(rf *redisfailoverv1.RedisFailover) []corev1.VolumeMount {
+	var mounts []corev1.VolumeMount
+	if rf.Spec.Auth.SecretPath != "" {
+		mounts = append(mounts, corev1.VolumeMount{Name: redisAuthVolumeName, MountPath: path.Dir(redisAuthFile)})
+	}
+	if rf.Spec.Auth.ACLSecretPath != "" {
+		mounts = append(mounts, corev1.VolumeMount{Name: redisACLVolumeName, MountPath: redisACLMountPath, ReadOnly: true})
+	}
+	return mounts
 }
 
 // instanceManagerVolume is the emptyDir volume that holds the binary between

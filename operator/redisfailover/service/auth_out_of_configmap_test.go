@@ -66,12 +66,61 @@ func TestRedisCommandUsesEnvAuthWhenSecretConfigured(t *testing.T) {
 	require.NoError(t, err)
 	// This fork runs the instance manager as PID 1 instead of the shell
 	// wrapper that upstream Saremox uses. The manager reads REDIS_PASSWORD
-	// from the environment and appends requirepass and masterauth when it
-	// starts redis-server, so the password reaches no ConfigMap and no pod
-	// command. See cmd/instance/run.
+	// from the environment and writes requirepass and masterauth to a tmpfs
+	// file that redis-server includes, so the password reaches no ConfigMap
+	// and no command line. See cmd/instance/run.
 	joined := strings.Join(gotCommand, " ")
 	assert.Contains(joined, "redis-instance")
 	assert.Contains(joined, "run")
 	assert.Contains(joined, "--redis-conf")
 	assert.NotContains(joined, "pw1", "the password must not appear in the pod command")
+}
+
+func TestRedisStatefulSetACLUsers(t *testing.T) {
+	tests := []struct {
+		name    string
+		users   string
+		wantErr string
+	}{
+		{name: "valid users", users: "user app on >x ~app:* +@read\n"},
+		{name: "reserved user", users: "user default on nopass +@all\n", wantErr: `secret "my-acl": line 1: the operator configures user default itself`},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			rf := generateRF()
+			rf.Spec.Auth = redisfailoverv1.AuthSettings{SecretPath: "my-redis-secret", ACLSecretPath: "my-acl"}
+
+			var ss *appsv1.StatefulSet
+			ms := &mK8SService.Services{}
+			ms.On("CreateOrUpdatePodDisruptionBudget", namespace, mock.Anything).Once().Return(nil, nil)
+			ms.On("GetSecret", namespace, "my-redis-secret").Once().Return(&corev1.Secret{
+				Data: map[string][]byte{"password": []byte("pw1")},
+			}, nil)
+			ms.On("GetSecret", namespace, "my-acl").Once().Return(&corev1.Secret{
+				Data: map[string][]byte{"users.acl": []byte(tt.users)},
+			}, nil)
+			ms.On("CreateOrUpdateStatefulSet", namespace, mock.Anything).Maybe().Run(func(args mock.Arguments) {
+				ss = args.Get(1).(*appsv1.StatefulSet)
+			}).Return(nil)
+
+			client := rfservice.NewRedisFailoverKubeClient(ms, log.Dummy, metrics.Dummy)
+			err := client.EnsureRedisStatefulset(rf, nil, []metav1.OwnerReference{})
+
+			if tt.wantErr != "" {
+				require.EqualError(t, err, tt.wantErr)
+				assert.Nil(t, ss, "a bad users file must not restart the pods")
+				return
+			}
+			require.NoError(t, err)
+			pod := ss.Spec.Template
+			assert.NotEmpty(t, pod.Annotations["redisfailovers.databases.spotahome.com/acl-checksum"])
+			joined := strings.Join(pod.Spec.Containers[0].Command, " ")
+			assert.Contains(t, joined, "--auth-file /redis-auth/auth.conf")
+			assert.Contains(t, joined, "--acl-users-file /redis-acl/users.acl")
+			assert.Contains(t, pod.Spec.Volumes, corev1.Volume{
+				Name:         "redis-acl",
+				VolumeSource: corev1.VolumeSource{Secret: &corev1.SecretVolumeSource{SecretName: "my-acl"}},
+			})
+		})
+	}
 }
