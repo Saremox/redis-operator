@@ -66,15 +66,19 @@ func TestWatchSwitchMaster(t *testing.T) {
 			// An idle time of several PINGs keeps the watch.
 			require.Never(t, func() bool { return len(result) > 0 }, 3*switchMasterIdle, 10*time.Millisecond)
 			require.NoError(t, publisher.Publish(ctx, "+sdown", "master mymaster 10.0.0.1 6379").Err())
+			require.NoError(t, publisher.Publish(ctx, "-role-change", "slave 10.0.0.1:6379 10.0.0.1 6379 @ mymaster 10.0.0.2 6379 new reported role is master").Err())
 			require.NoError(t, publisher.Publish(ctx, switchMasterChannel, "mymaster 10.0.0.1 6379 10.0.0.2 6379").Err())
-			select {
-			case <-switched:
-			case err := <-result:
-				t.Fatalf("the watch ended before the event: %v", err)
-			case <-time.After(5 * time.Second):
-				t.Fatal("no event")
+			require.NoError(t, publisher.Publish(ctx, roleChangeChannel, "slave 10.0.0.1:6379 10.0.0.1 6379 @ mymaster 10.0.0.2 6379 new reported role is slave").Err())
+			for range 2 {
+				select {
+				case <-switched:
+				case err := <-result:
+					t.Fatalf("the watch ended before the event: %v", err)
+				case <-time.After(5 * time.Second):
+					t.Fatal("no event")
+				}
 			}
-			assert.Empty(t, switched, "only +switch-master is an event")
+			assert.Empty(t, switched, "only +switch-master and +role-change are events")
 
 			test.end(proc, cancel)
 			select {

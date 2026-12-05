@@ -27,7 +27,7 @@ var (
 // switchMasterWatch is redis.WatchSwitchMaster.
 type switchMasterWatch func(ctx context.Context, addr string, onSubscribed, onSwitch func()) error
 
-// sentinelWatcher keeps one +switch-master subscription for each RedisFailover
+// sentinelWatcher keeps one subscription to the Sentinel events for each RedisFailover
 // with the annotation. It only queues reconciles. The reconcile stays the
 // source of truth, and the resync covers an event that the watch lost.
 type sentinelWatcher struct {
@@ -57,7 +57,7 @@ func (w *sentinelWatcher) sync(ctx context.Context, key string, rf *redisfailove
 		return
 	}
 	// The Service sends the connection to one ready Sentinel. Each Sentinel
-	// publishes the event, so one Sentinel is sufficient.
+	// publishes the events, so one Sentinel is sufficient.
 	addr := net.JoinHostPort(rfservice.GetSentinelName(rf)+"."+rf.Namespace+".svc", "26379")
 
 	w.mu.Lock()

@@ -56,7 +56,7 @@ The operator deletes the old workload when it has no pods. To go back, set `sent
 
 A Sentinel failover between two healthy pods changes no Kubernetes object. Thus the operator moves the label `redisfailovers-role=master` and the endpoint of the master Service `rfrm-<NAME>` only at the next resync, 30 seconds by default. Until then, clients of `rfrm-<NAME>` write to the old master, which is now a replica and refuses the writes.
 
-The annotation `redisfailovers.databases.spotahome.com/watch-sentinel-failover: "true"` starts a reconcile at each `+switch-master` event of the Sentinels:
+The annotation `redisfailovers.databases.spotahome.com/watch-sentinel-failover: "true"` starts a reconcile at each `+switch-master` and `+role-change` event of the Sentinels:
 
 ```yaml
 metadata:
@@ -64,7 +64,8 @@ metadata:
     redisfailovers.databases.spotahome.com/watch-sentinel-failover: "true"
 ```
 
-- The operator keeps one subscription for each RedisFailover, through the Sentinel Service `rfs-<NAME>.<namespace>.svc` on port 26379. Each Sentinel publishes the event, so one Sentinel is sufficient.
+- The operator keeps one subscription for each RedisFailover, through the Sentinel Service `rfs-<NAME>.<namespace>.svc` on port 26379. Each Sentinel publishes these events, so one Sentinel is sufficient.
+- When the old master is healthy, it stays a master until the next `INFO` of the Sentinel leader, about 10 seconds after `+switch-master`. The reconcile at `+switch-master` then finds two masters and logs the error `more than one master`. The reconcile at the `+role-change` of the old master moves the label. In a test on kind with `SENTINEL FAILOVER`, the label and the endpoint moved after 13 to 19 seconds, and after 28 seconds without the annotation.
 - The event only starts a reconcile. The checks and the waits of the reconcile do not change, so the event cannot move the master label before the reconcile agrees.
 - After a lost connection, the operator connects again with a backoff from 1 second to 1 minute, and starts a reconcile because it can have lost an event. The resync stays the fallback.
 - Only the leader operator subscribes. The operator must resolve the cluster DNS name of the Service, so this does not work for an operator outside the cluster.
