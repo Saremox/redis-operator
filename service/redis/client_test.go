@@ -729,7 +729,7 @@ func TestGetSentinelMonitor(t *testing.T) {
 	env := getSharedEnv(t)
 	c := newTestClient()
 
-	ip, port, err := c.GetSentinelMonitor(env.sentinel.IP)
+	ip, port, err := c.GetSentinelMonitor(env.sentinel.IP, "")
 	require.NoError(t, err)
 	assert.Equal(t, env.master.IP, ip)
 	assert.Equal(t, strconv.Itoa(env.master.Port), port)
@@ -739,7 +739,7 @@ func TestGetNumberSentinelsInMemory(t *testing.T) {
 	env := getSharedEnv(t)
 	c := newTestClient()
 
-	n, err := c.GetNumberSentinelsInMemory(env.sentinel.IP)
+	n, err := c.GetNumberSentinelsInMemory(env.sentinel.IP, "")
 	require.NoError(t, err)
 	assert.EqualValues(t, 1, n, "only one sentinel process is running, monitoring itself")
 }
@@ -752,12 +752,12 @@ func TestGetNumberSentinelSlavesInMemory(t *testing.T) {
 	// master it monitors; this can take several seconds after the replica
 	// first attaches.
 	ok := waitForCondition(t, 20*time.Second, func() bool {
-		n, err := c.GetNumberSentinelSlavesInMemory(env.sentinel.IP)
+		n, err := c.GetNumberSentinelSlavesInMemory(env.sentinel.IP, "")
 		return err == nil && n >= 1
 	})
 	require.True(t, ok, "sentinel should eventually discover the replica")
 
-	n, err := c.GetNumberSentinelSlavesInMemory(env.sentinel.IP)
+	n, err := c.GetNumberSentinelSlavesInMemory(env.sentinel.IP, "")
 	require.NoError(t, err)
 	assert.EqualValues(t, 1, n)
 }
@@ -771,7 +771,7 @@ func TestGetSentinelReplicas(t *testing.T) {
 	var replicas []string
 	ok := waitForCondition(t, 20*time.Second, func() bool {
 		var err error
-		replicas, err = c.GetSentinelReplicas(env.sentinel.IP)
+		replicas, err = c.GetSentinelReplicas(env.sentinel.IP, "")
 		return err == nil && len(replicas) >= 1
 	})
 	require.True(t, ok, "sentinel should eventually discover the replica")
@@ -782,7 +782,7 @@ func TestGetSentinelReplicas(t *testing.T) {
 // answers as down.
 func TestSentinelMasterDown(t *testing.T) {
 	env := getSharedEnv(t)
-	down, err := newTestClient().SentinelMasterDown(env.sentinel.IP)
+	down, err := newTestClient().SentinelMasterDown(env.sentinel.IP, "")
 	require.NoError(t, err)
 	assert.False(t, down)
 }
@@ -855,11 +855,11 @@ func TestGetNumberSentinelsInMemory_NotMonitoringAnything(t *testing.T) {
 
 	// A sentinel monitoring nothing has no "status=" line to report ok for,
 	// so isSentinelReady should reject it.
-	_, err = c.GetNumberSentinelsInMemory(env.sentinel.IP)
+	_, err = c.GetNumberSentinelsInMemory(env.sentinel.IP, "")
 	require.Error(t, err)
 
 	// GetNumberSentinelSlavesInMemory shares the same isSentinelReady gate.
-	_, err = c.GetNumberSentinelSlavesInMemory(env.sentinel.IP)
+	_, err = c.GetNumberSentinelSlavesInMemory(env.sentinel.IP, "")
 	assert.Error(t, err)
 }
 
@@ -911,11 +911,11 @@ func TestGetNumberSentinelsInMemory_TooMany(t *testing.T) {
 		"master0:name=mymaster,status=ok,address=10.0.0.1:6379,slaves=70000,sentinels=70000\r\n")
 	c := newTestClient()
 
-	n, err := c.GetNumberSentinelsInMemory(target)
+	n, err := c.GetNumberSentinelsInMemory(target, "")
 	require.Error(t, err)
 	assert.Zero(t, n)
 
-	n, err = c.GetNumberSentinelSlavesInMemory(target)
+	n, err = c.GetNumberSentinelSlavesInMemory(target, "")
 	require.Error(t, err)
 	assert.Zero(t, n)
 }
@@ -948,8 +948,8 @@ func TestGetNumberSentinelsInMemory_Bounds(t *testing.T) {
 			rec.On("RecordRedisOperation", metrics.KIND_SENTINEL, target, metrics.GET_NUM_REDIS_SLAVES_IN_MEM, result, tc.reason).Once()
 			c := New(rec)
 
-			sentinels, err := c.GetNumberSentinelsInMemory(target)
-			replicas, err2 := c.GetNumberSentinelSlavesInMemory(target)
+			sentinels, err := c.GetNumberSentinelsInMemory(target, "")
+			replicas, err2 := c.GetNumberSentinelSlavesInMemory(target, "")
 
 			if tc.errText == "" {
 				require.NoError(t, err)
@@ -984,10 +984,10 @@ func TestMonitorRedisWithPort(t *testing.T) {
 	c := newTestClient()
 	t.Cleanup(func() { restoreSharedSentinel(t, env) })
 
-	err := c.MonitorRedisWithPort(env.sentinel.IP, master.IP, strconv.Itoa(master.Port), "1", "")
+	err := c.MonitorRedisWithPort(env.sentinel.IP, master.IP, strconv.Itoa(master.Port), "1", "", "")
 	require.NoError(t, err)
 
-	ip, port, err := c.GetSentinelMonitor(env.sentinel.IP)
+	ip, port, err := c.GetSentinelMonitor(env.sentinel.IP, "")
 	require.NoError(t, err)
 	assert.Equal(t, master.IP, ip)
 	assert.Equal(t, strconv.Itoa(master.Port), port)
@@ -1003,7 +1003,7 @@ func TestMonitorRedisWithPort_WithPassword(t *testing.T) {
 	// auth-pass <password>` when a password is given; this only asserts
 	// that call itself succeeds against sentinel (it does not require the
 	// master to actually be configured with a matching requirepass).
-	err := c.MonitorRedisWithPort(env.sentinel.IP, master.IP, strconv.Itoa(master.Port), "1", "s3cr3t")
+	err := c.MonitorRedisWithPort(env.sentinel.IP, master.IP, strconv.Itoa(master.Port), "1", "s3cr3t", "")
 	require.NoError(t, err)
 }
 
@@ -1017,7 +1017,7 @@ func TestMonitorRedisWithPort_InvalidPort(t *testing.T) {
 	c := newTestClient()
 	t.Cleanup(func() { restoreSharedSentinel(t, env) })
 
-	err := c.MonitorRedisWithPort(env.sentinel.IP, testLoopbackIP, "not-a-port", "1", "")
+	err := c.MonitorRedisWithPort(env.sentinel.IP, testLoopbackIP, "not-a-port", "1", "", "")
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "Invalid port")
 }
@@ -1029,7 +1029,7 @@ func TestSetCustomSentinelConfig(t *testing.T) {
 	t.Cleanup(func() { restoreSharedSentinel(t, env) })
 	pointSharedSentinelAt(t, env.sentinel, master.IP, master.Port, 1)
 
-	err := c.SetCustomSentinelConfig(env.sentinel.IP, []string{"down-after-milliseconds 12345"})
+	err := c.SetCustomSentinelConfig(env.sentinel.IP, []string{"down-after-milliseconds 12345"}, "")
 	require.NoError(t, err)
 
 	rc := rediscli.NewSentinelClient(&rediscli.Options{Addr: env.sentinel.Addr()})
@@ -1053,7 +1053,7 @@ func TestSetCustomSentinelConfigIdempotent(t *testing.T) {
 
 	configs := []string{"down-after-milliseconds 9999", "failover-timeout 8888"}
 	for range 3 {
-		require.NoError(t, c.SetCustomSentinelConfig(env.sentinel.IP, configs))
+		require.NoError(t, c.SetCustomSentinelConfig(env.sentinel.IP, configs, ""))
 	}
 
 	rc := rediscli.NewSentinelClient(&rediscli.Options{Addr: env.sentinel.Addr()})
@@ -1148,7 +1148,7 @@ func TestSetCustomSentinelConfigMalformedConfig(t *testing.T) {
 	t.Cleanup(func() { restoreSharedSentinel(t, env) })
 	pointSharedSentinelAt(t, env.sentinel, master.IP, master.Port, 1)
 
-	err := c.SetCustomSentinelConfig(env.sentinel.IP, []string{"not-a-valid-config"})
+	err := c.SetCustomSentinelConfig(env.sentinel.IP, []string{"not-a-valid-config"}, "")
 	assert.Error(t, err)
 }
 
@@ -1185,7 +1185,7 @@ func TestSetCustomSentinelConfigUnreachableSendsNoSet(t *testing.T) {
 			}()
 			recorder := &countingRecorder{Recorder: metrics.Dummy}
 
-			err = New(recorder).SetCustomSentinelConfig(target, []string{"down-after-milliseconds 1000"})
+			err = New(recorder).SetCustomSentinelConfig(target, []string{"down-after-milliseconds 1000"}, "")
 
 			require.Error(t, err)
 			assert.True(t, IsUnreachableError(err), err.Error())
@@ -1216,7 +1216,7 @@ func TestResetSentinel(t *testing.T) {
 	t.Cleanup(func() { restoreSharedSentinel(t, env) })
 	pointSharedSentinelAt(t, env.sentinel, master.IP, master.Port, 1)
 
-	err := c.ResetSentinel(env.sentinel.IP)
+	err := c.ResetSentinel(env.sentinel.IP, "")
 	require.NoError(t, err)
 }
 
@@ -1224,7 +1224,7 @@ func TestSentinelCheckQuorum_OK(t *testing.T) {
 	env := getSharedEnv(t)
 	c := newTestClient()
 
-	err := c.SentinelCheckQuorum(env.sentinel.IP)
+	err := c.SentinelCheckQuorum(env.sentinel.IP, "")
 	assert.NoError(t, err)
 }
 
@@ -1279,10 +1279,10 @@ func TestSentinelCheckQuorum_NoQuorum(t *testing.T) {
 
 	// Ask sentinel to monitor with a quorum of 2, which a single sentinel
 	// process can never satisfy.
-	err := c.MonitorRedisWithPort(env.sentinel.IP, master.IP, strconv.Itoa(master.Port), "2", "")
+	err := c.MonitorRedisWithPort(env.sentinel.IP, master.IP, strconv.Itoa(master.Port), "2", "", "")
 	require.NoError(t, err)
 
-	err = c.SentinelCheckQuorum(env.sentinel.IP)
+	err = c.SentinelCheckQuorum(env.sentinel.IP, "")
 	require.Error(t, err, "CKQUORUM should fail when quorum exceeds the number of known sentinels")
 	assert.Equal(t, "quorum Not available", err.Error(), "the intended NOQUORUM message should be reachable, not just the raw driver error")
 }
@@ -1290,8 +1290,8 @@ func TestSentinelCheckQuorum_NoQuorum(t *testing.T) {
 func TestSetSentinelAuthPass(t *testing.T) {
 	env := getSharedEnv(t)
 	c := newTestClient()
-	require.NoError(t, c.SetSentinelAuthPass(env.sentinel.IP, "s3cr3t"))
-	require.NoError(t, c.SetSentinelAuthPass(env.sentinel.IP, ""))
+	require.NoError(t, c.SetSentinelAuthPass(env.sentinel.IP, "s3cr3t", ""))
+	require.NoError(t, c.SetSentinelAuthPass(env.sentinel.IP, "", ""))
 }
 
 // TestSentinelFunctions_SentinelUnreachable exercises the connection-error
@@ -1324,34 +1324,34 @@ func TestSentinelFunctions_SentinelUnreachable(t *testing.T) {
 
 	killProc(env.sentinel)
 
-	_, err := c.GetNumberSentinelsInMemory(env.sentinel.IP)
+	_, err := c.GetNumberSentinelsInMemory(env.sentinel.IP, "")
 	require.Error(t, err, "GetNumberSentinelsInMemory should fail once nothing is listening on the sentinel port")
 
-	_, err = c.GetNumberSentinelSlavesInMemory(env.sentinel.IP)
+	_, err = c.GetNumberSentinelSlavesInMemory(env.sentinel.IP, "")
 	require.Error(t, err, "GetNumberSentinelSlavesInMemory should fail once nothing is listening on the sentinel port")
 
-	err = c.ResetSentinel(env.sentinel.IP)
+	err = c.ResetSentinel(env.sentinel.IP, "")
 	require.Error(t, err, "ResetSentinel should fail once nothing is listening on the sentinel port")
 
-	_, _, err = c.GetSentinelMonitor(env.sentinel.IP)
+	_, _, err = c.GetSentinelMonitor(env.sentinel.IP, "")
 	require.Error(t, err, "GetSentinelMonitor should fail once nothing is listening on the sentinel port")
 
-	_, err = c.GetSentinelReplicas(env.sentinel.IP)
+	_, err = c.GetSentinelReplicas(env.sentinel.IP, "")
 	require.Error(t, err, "GetSentinelReplicas should fail once nothing is listening on the sentinel port")
 
-	_, err = c.SentinelMasterDown(env.sentinel.IP)
+	_, err = c.SentinelMasterDown(env.sentinel.IP, "")
 	require.Error(t, err, "SentinelMasterDown should fail once nothing is listening on the sentinel port")
 
-	err = c.SetCustomSentinelConfig(env.sentinel.IP, []string{"down-after-milliseconds 1000"})
+	err = c.SetCustomSentinelConfig(env.sentinel.IP, []string{"down-after-milliseconds 1000"}, "")
 	require.Error(t, err, "SetCustomSentinelConfig should fail once nothing is listening on the sentinel port")
 
-	err = c.SentinelCheckQuorum(env.sentinel.IP)
+	err = c.SentinelCheckQuorum(env.sentinel.IP, "")
 	require.Error(t, err, "SentinelCheckQuorum should fail once nothing is listening on the sentinel port")
 
-	err = c.MonitorRedisWithPort(env.sentinel.IP, testLoopbackIP, redisPort, "1", "")
+	err = c.MonitorRedisWithPort(env.sentinel.IP, testLoopbackIP, redisPort, "1", "", "")
 	require.Error(t, err, "MonitorRedisWithPort should fail once nothing is listening on the sentinel port")
 
-	err = c.SetSentinelAuthPass(env.sentinel.IP, "s3cr3t")
+	err = c.SetSentinelAuthPass(env.sentinel.IP, "s3cr3t", "")
 	assert.Error(t, err, "SetSentinelAuthPass should fail once nothing is listening on the sentinel port")
 }
 
@@ -1527,7 +1527,7 @@ func TestMonitorRedisWithPort_MetricKind(t *testing.T) {
 	rec.On("RecordRedisOperation", metrics.KIND_SENTINEL, "127.0.0.2", metrics.MONITOR_REDIS_WITH_PORT, metrics.FAIL, mock.Anything).Once()
 	c := New(rec)
 
-	require.Error(t, c.MonitorRedisWithPort("127.0.0.2", "10.0.0.1", "6379", "2", ""))
+	require.Error(t, c.MonitorRedisWithPort("127.0.0.2", "10.0.0.1", "6379", "2", "", ""))
 	rec.AssertExpectations(t)
 }
 

@@ -86,9 +86,9 @@ func TestCheckSentinelsCannotFailoverCallsAndLogs(t *testing.T) {
 			mr := &mRedisService.Client{}
 			for i, v := range test.views {
 				ip := fmt.Sprintf("10.1.0.%d", i+1)
-				mr.On("GetSentinelMonitor", ip).Maybe().Return(v.master, "6379", nil)
-				mr.On("SentinelMasterDown", ip).Maybe().Return(v.down, nil)
-				mr.On("GetSentinelReplicas", ip).Maybe().Return(v.replicas, nil)
+				mr.On("GetSentinelMonitor", ip, "").Maybe().Return(v.master, "6379", nil)
+				mr.On("SentinelMasterDown", ip, "").Maybe().Return(v.down, nil)
+				mr.On("GetSentinelReplicas", ip, "").Maybe().Return(v.replicas, nil)
 			}
 			logger, logs := newRecordingLogger()
 

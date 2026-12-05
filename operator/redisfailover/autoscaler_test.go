@@ -51,7 +51,7 @@ func TestCheckAndHealAutoscaling(t *testing.T) {
 			mrfc.On("GetRedisesSlavesPods", rf).Return([]string{}, nil)
 			mrfc.On("GetRedisesMasterPod", rf).Return(master, nil)
 			mrfc.On("GetRedisRevisionHash", master, rf).Return("1", nil)
-			mrfc.On("CheckSentinelMonitor", sentinel, master, "0").Return(nil)
+			mrfc.On("CheckSentinelMonitor", sentinel, mock.Anything, master, "0").Return(nil)
 			mrfc.On("GetSentinelsIPs", rf).Return([]string{sentinel}, nil)
 			mrfc.On("CheckSentinelNumberInMemory", sentinel, rf).Return(nil)
 			mrfc.On("CheckSentinelSlavesNumberInMemory", sentinel, rf).Return(nil)

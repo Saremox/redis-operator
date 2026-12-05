@@ -30,13 +30,13 @@ var (
 )
 
 // GetNumberSentinelsInMemory return the number of sentinels that the requested sentinel has.
-func (c *client) GetNumberSentinelsInMemory(ip string) (int32, error) {
-	return c.getSentinelCount(ip, sentinelsCount)
+func (c *client) GetNumberSentinelsInMemory(ip, password string) (int32, error) {
+	return c.getSentinelCount(ip, password, sentinelsCount)
 }
 
 // GetNumberSentinelSlavesInMemory returns the number of slaves that the requested sentinel knows for its master.
-func (c *client) GetNumberSentinelSlavesInMemory(ip string) (int32, error) {
-	return c.getSentinelCount(ip, slavesCount)
+func (c *client) GetNumberSentinelSlavesInMemory(ip, password string) (int32, error) {
+	return c.getSentinelCount(ip, password, slavesCount)
 }
 
 // sentinelCount is a count field of INFO sentinel, with the metric operation
@@ -60,11 +60,11 @@ var (
 	}
 )
 
-func (c *client) getSentinelCount(ip string, count sentinelCount) (int32, error) {
+func (c *client) getSentinelCount(ip, password string, count sentinelCount) (int32, error) {
 	if ip == "" {
 		return 0, errNoIP
 	}
-	options := redisOptions(net.JoinHostPort(ip, sentinelPort), "")
+	options := sentinelOptions(ip, password)
 	rClient := rediscli.NewClient(options)
 	defer closeClient(rClient)
 	info, err := rClient.Info(context.TODO(), "sentinel").Result()
@@ -103,11 +103,11 @@ func isSentinelReady(info string) error {
 }
 
 // ResetSentinel sends a sentinel reset * for the given sentinel.
-func (c *client) ResetSentinel(ip string) error {
+func (c *client) ResetSentinel(ip, password string) error {
 	if ip == "" {
 		return errNoIP
 	}
-	options := redisOptions(net.JoinHostPort(ip, sentinelPort), "")
+	options := sentinelOptions(ip, password)
 	rClient := rediscli.NewClient(options)
 	defer func(rClient *rediscli.Client) {
 		err := rClient.Close()
@@ -125,11 +125,11 @@ func (c *client) ResetSentinel(ip string) error {
 	return nil
 }
 
-func (c *client) MonitorRedisWithPort(ip, monitor, port, quorum, password string) error {
+func (c *client) MonitorRedisWithPort(ip, monitor, port, quorum, password, sentinelPassword string) error {
 	if ip == "" {
 		return errNoIP
 	}
-	options := redisOptions(net.JoinHostPort(ip, sentinelPort), "")
+	options := sentinelOptions(ip, sentinelPassword)
 	rClient := rediscli.NewClient(options)
 	defer func(rClient *rediscli.Client) {
 		err := rClient.Close()
@@ -160,11 +160,11 @@ func (c *client) MonitorRedisWithPort(ip, monitor, port, quorum, password string
 	return nil
 }
 
-func (c *client) GetSentinelMonitor(ip string) (string, string, error) {
+func (c *client) GetSentinelMonitor(ip, password string) (string, string, error) {
 	if ip == "" {
 		return "", "", errNoIP
 	}
-	options := redisOptions(net.JoinHostPort(ip, sentinelPort), "")
+	options := sentinelOptions(ip, password)
 	rClient := rediscli.NewClient(options)
 	defer func(rClient *rediscli.Client) {
 		err := rClient.Close()
@@ -197,11 +197,11 @@ func (c *client) GetSentinelMonitor(ip string) (string, string, error) {
 
 // GetSentinelReplicas returns the IPs of the replicas that the Sentinel knows
 // for its master. The Sentinel fails over only to a replica that it knows.
-func (c *client) GetSentinelReplicas(ip string) ([]string, error) {
+func (c *client) GetSentinelReplicas(ip, password string) ([]string, error) {
 	if ip == "" {
 		return nil, errNoIP
 	}
-	options := redisOptions(net.JoinHostPort(ip, sentinelPort), "")
+	options := sentinelOptions(ip, password)
 	rClient := rediscli.NewClient(options)
 	defer closeClient(rClient)
 	cmd := rediscli.NewSliceCmd(context.TODO(), "SENTINEL", "replicas", masterName)
@@ -220,11 +220,11 @@ func (c *client) GetSentinelReplicas(ip string) ([]string, error) {
 
 // SentinelMasterDown reports whether the Sentinel flags its master as down
 // (s_down or o_down). A Sentinel that still reaches its master does not.
-func (c *client) SentinelMasterDown(ip string) (bool, error) {
+func (c *client) SentinelMasterDown(ip, password string) (bool, error) {
 	if ip == "" {
 		return false, errNoIP
 	}
-	rClient := rediscli.NewClient(redisOptions(net.JoinHostPort(ip, sentinelPort), ""))
+	rClient := rediscli.NewClient(sentinelOptions(ip, password))
 	defer closeClient(rClient)
 	info, err := c.getSentinelMasterInfo(rClient)
 	if err != nil {
@@ -238,11 +238,11 @@ func (c *client) SentinelMasterDown(ip string) (bool, error) {
 // GetSentinelMasterIP returns the master IP that the Sentinel gives to the
 // clients. In a failover, the leader gives the promoted replica before the end
 // of the failover, and the other Sentinels give the old master.
-func (c *client) GetSentinelMasterIP(ip string) (string, error) {
+func (c *client) GetSentinelMasterIP(ip, password string) (string, error) {
 	if ip == "" {
 		return "", errNoIP
 	}
-	rClient := rediscli.NewClient(redisOptions(net.JoinHostPort(ip, sentinelPort), ""))
+	rClient := rediscli.NewClient(sentinelOptions(ip, password))
 	defer closeClient(rClient)
 	addr, err := rClient.Do(context.TODO(), "SENTINEL", "get-master-addr-by-name", masterName).StringSlice()
 	if err == nil && len(addr) != 2 {
@@ -281,11 +281,11 @@ func IsNoSuchMasterError(err error) bool {
 }
 
 // GetSentinelFailover returns the failover state of the Sentinel.
-func (c *client) GetSentinelFailover(ip string) (SentinelFailover, error) {
+func (c *client) GetSentinelFailover(ip, password string) (SentinelFailover, error) {
 	if ip == "" {
 		return SentinelFailover{}, errNoIP
 	}
-	rClient := rediscli.NewClient(redisOptions(net.JoinHostPort(ip, sentinelPort), ""))
+	rClient := rediscli.NewClient(sentinelOptions(ip, password))
 	defer closeClient(rClient)
 	info, err := c.getSentinelMasterInfo(rClient)
 	if err == nil {
@@ -348,11 +348,11 @@ func sentinelReplicaIPs(command string, res []any) ([]string, error) {
 	return ips, nil
 }
 
-func (c *client) SetCustomSentinelConfig(ip string, configs []string) error {
+func (c *client) SetCustomSentinelConfig(ip string, configs []string, password string) error {
 	if ip == "" {
 		return errNoIP
 	}
-	options := redisOptions(net.JoinHostPort(ip, sentinelPort), "")
+	options := sentinelOptions(ip, password)
 	rClient := rediscli.NewClient(options)
 	defer func(rClient *rediscli.Client) {
 		err := rClient.Close()
@@ -437,11 +437,11 @@ func (c *client) getSentinelMasterInfo(rClient *rediscli.Client) (map[string]str
 	return info, nil
 }
 
-func (c *client) SentinelCheckQuorum(ip string) error {
+func (c *client) SentinelCheckQuorum(ip, password string) error {
 	if ip == "" {
 		return errNoIP
 	}
-	options := redisOptions(net.JoinHostPort(ip, sentinelPort), "")
+	options := sentinelOptions(ip, password)
 	rClient := rediscli.NewSentinelClient(options)
 	defer func(rClient *rediscli.SentinelClient) {
 		err := rClient.Close()
@@ -492,11 +492,11 @@ func (c *client) applySentinelConfig(parameter, value string, rClient *rediscli.
 
 // SetSentinelAuthPass sets the password a Sentinel uses to authenticate to the
 // Redis it monitors.
-func (c *client) SetSentinelAuthPass(ip, password string) error {
+func (c *client) SetSentinelAuthPass(ip, password, sentinelPassword string) error {
 	if ip == "" {
 		return errNoIP
 	}
-	rClient := rediscli.NewClient(redisOptions(net.JoinHostPort(ip, sentinelPort), ""))
+	rClient := rediscli.NewClient(sentinelOptions(ip, sentinelPassword))
 	defer func(rClient *rediscli.Client) {
 		if err := rClient.Close(); err != nil {
 			log.Error(err.Error())

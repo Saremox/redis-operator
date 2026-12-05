@@ -121,3 +121,36 @@ func TestGetRedisPassword(t *testing.T) {
 		assertTest.Equal(`secret "redis-auth" does not have a password field`, err.Error())
 	})
 }
+
+func TestGetSentinelPassword(t *testing.T) {
+	tests := []struct {
+		name       string
+		secretPath string
+		data       map[string][]byte
+		want       string
+		wantErr    string
+	}{
+		{name: "without sentinel.auth.secretPath"},
+		{name: "password", secretPath: "sentinel-auth", data: map[string][]byte{"password": []byte(`s3"cr\et`)}, want: `s3"cr\et`},
+		{name: "no password key", secretPath: "sentinel-auth", data: map[string][]byte{"other": []byte("x")}, wantErr: `secret "sentinel-auth" does not have a password field`},
+		{name: "line break", secretPath: "sentinel-auth", data: map[string][]byte{"password": []byte("s3cret\n")}, wantErr: "line break"},
+		{name: "missing Secret", secretPath: "missing", wantErr: "not found"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			mcli := kubernetes.NewClientset(&corev1.Secret{
+				ObjectMeta: metav1.ObjectMeta{Name: "sentinel-auth", Namespace: "testns"},
+				Data:       tt.data,
+			})
+			rf := &redisfailoverv1.RedisFailover{ObjectMeta: metav1.ObjectMeta{Namespace: "testns"}}
+			rf.Spec.Sentinel.Auth.SecretPath = tt.secretPath
+			got, err := GetSentinelPassword(newTestServices(mcli), rf)
+			if tt.wantErr != "" {
+				require.ErrorContains(t, err, tt.wantErr)
+				return
+			}
+			require.NoError(t, err)
+			assert.Equal(t, tt.want, got)
+		})
+	}
+}

@@ -318,6 +318,16 @@ func TestAuthSecretKey(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, []string{"ns/auth"}, keys)
 
+	rf.Spec.Sentinel.Auth.SecretPath = "sentinel-auth"
+	keys, err = authSecretKey(rf)
+	require.NoError(t, err)
+	assert.Equal(t, []string{"ns/auth", "ns/sentinel-auth"}, keys)
+
+	rf.Spec.Sentinel.Auth.SecretPath = "auth"
+	keys, err = authSecretKey(rf)
+	require.NoError(t, err)
+	assert.Equal(t, []string{"ns/auth"}, keys)
+
 	keys, err = authSecretKey(&corev1.Pod{})
 	require.NoError(t, err)
 	assert.Empty(t, keys)
@@ -983,7 +993,7 @@ func (h *sentinelHandler) Forget(string) {}
 
 func (h *sentinelHandler) Handle(context.Context, runtime.Object) error {
 	h.calls.Add(1)
-	_, _, err := redisclient.New(metrics.Dummy).GetSentinelMonitor(h.ip)
+	_, _, err := redisclient.New(metrics.Dummy).GetSentinelMonitor(h.ip, "")
 	return err
 }
 

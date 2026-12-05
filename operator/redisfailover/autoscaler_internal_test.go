@@ -747,7 +747,7 @@ func TestCheckAndHealKeepsNoMasterWithoutAutoscaling(t *testing.T) {
 				if sentinelMode {
 					at.mrfc.On("IsSentinelRunningQuorum", at.rf).Return(true)
 					at.mrfc.On("GetSentinelsIPs", at.rf).Return([]string{sentinel}, nil)
-					at.mrfc.On("CheckSentinelMonitor", sentinel, autoscaleMaster, "6379").Return(nil)
+					at.mrfc.On("CheckSentinelMonitor", sentinel, mock.Anything, autoscaleMaster, "6379").Return(nil)
 					at.mrfc.On("CheckSentinelNumberInMemory", sentinel, at.rf).Return(nil)
 					at.mrfc.On("CheckSentinelSlavesNumberInMemory", sentinel, at.rf).Return(nil)
 					mrfh.On("SetSentinelCustomConfig", sentinel, at.rf).Return(nil)

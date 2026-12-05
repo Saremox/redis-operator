@@ -7,6 +7,7 @@ import (
 	corev1 "k8s.io/api/core/v1"
 
 	redisfailoverv1 "github.com/saremox/redis-operator/api/redisfailover/v1"
+	"github.com/saremox/redis-operator/service/k8s"
 	"github.com/saremox/redis-operator/service/redis"
 )
 
@@ -45,6 +46,10 @@ func (r *RedisFailoverChecker) GetUnknownSentinelAddrs(rf *redisfailoverv1.Redis
 	if err != nil {
 		return SentinelAddrs{}, err
 	}
+	password, err := k8s.GetSentinelPassword(r.k8sService, rf)
+	if err != nil {
+		return SentinelAddrs{}, err
+	}
 	ownSentinels, ownRedises := podIPs(sentinels), podIPs(redises)
 	addrs := SentinelAddrs{Peers: map[string][]string{}, Masters: map[string][]string{}, Own: map[string]bool{}, Groups: map[string]redis.SentinelPeers{}}
 	for ip := range ownSentinels {
@@ -61,7 +66,7 @@ func (r *RedisFailoverChecker) GetUnknownSentinelAddrs(rf *redisfailoverv1.Redis
 			continue
 		}
 		sip := sp.Status.PodIP
-		group, err := r.redisClient.GetSentinelPeers(sip)
+		group, err := r.redisClient.GetSentinelPeers(sip, password)
 		if err != nil {
 			if sp.DeletionTimestamp == nil {
 				addrs.Unread = append(addrs.Unread, sip)

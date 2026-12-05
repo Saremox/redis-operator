@@ -330,6 +330,10 @@ func getRedisVolumeMounts(rf *redisfailoverv1.RedisFailover) []corev1.VolumeMoun
 		volumeMounts = append(volumeMounts, instanceManagerVolumeMount())
 	}
 
+	if redisSentinelAuth(rf) {
+		volumeMounts = append(volumeMounts, redisSentinelAuthVolumeMount())
+	}
+
 	if rf.Spec.Redis.StartupConfigMap != "" {
 		startupVolumeMount := corev1.VolumeMount{
 			Name:      redisStartupConfigurationVolumeName,
@@ -414,6 +418,10 @@ func getRedisVolumes(rf *redisfailoverv1.RedisFailover) []corev1.Volume {
 
 	if instanceManagerEnabled(rf) {
 		volumes = append(volumes, instanceManagerVolume())
+	}
+
+	if redisSentinelAuth(rf) {
+		volumes = append(volumes, redisSentinelAuthVolume(rf))
 	}
 
 	return volumes

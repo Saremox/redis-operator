@@ -1,6 +1,7 @@
 package redis
 
 import (
+	"context"
 	"net"
 	"time"
 
@@ -10,31 +11,33 @@ import (
 	"github.com/saremox/redis-operator/metrics"
 )
 
-// Client sends the commands of the operator to Redis and Sentinel.
+// Client sends the commands of the operator to Redis and Sentinel. In the
+// Sentinel methods, password is the Sentinel password, and a password for
+// Redis comes as a separate argument.
 type Client interface {
-	GetNumberSentinelsInMemory(ip string) (int32, error)
-	GetNumberSentinelSlavesInMemory(ip string) (int32, error)
-	ResetSentinel(ip string) error
+	GetNumberSentinelsInMemory(ip, password string) (int32, error)
+	GetNumberSentinelSlavesInMemory(ip, password string) (int32, error)
+	ResetSentinel(ip, password string) error
 	GetSlaveOf(ip, port, password string) (string, error)
 	IsMaster(ip, port, password string) (bool, error)
-	MonitorRedisWithPort(ip, monitor, port, quorum, password string) error
+	MonitorRedisWithPort(ip, monitor, port, quorum, password, sentinelPassword string) error
 	MakeMaster(ip, port, password string) error
 	MakeSlaveOfWithPort(ip, port, masterIP, masterPort, password string) error
 	DisconnectClients(ip, port, password string) error
-	GetSentinelMonitor(ip string) (string, string, error)
-	GetSentinelReplicas(ip string) ([]string, error)
-	SentinelMasterDown(ip string) (bool, error)
-	GetSentinelFailover(ip string) (SentinelFailover, error)
-	GetSentinelMasterIP(ip string) (string, error)
-	GetSentinelPeers(ip string) (SentinelPeers, error)
-	SetCustomSentinelConfig(ip string, configs []string) error
+	GetSentinelMonitor(ip, password string) (string, string, error)
+	GetSentinelReplicas(ip, password string) ([]string, error)
+	SentinelMasterDown(ip, password string) (bool, error)
+	GetSentinelFailover(ip, password string) (SentinelFailover, error)
+	GetSentinelMasterIP(ip, password string) (string, error)
+	GetSentinelPeers(ip, password string) (SentinelPeers, error)
+	SetCustomSentinelConfig(ip string, configs []string, password string) error
 	SetCustomRedisConfig(ip string, port string, configs []string, password string) error
 	SlaveIsReady(ip, port, password string) (bool, error)
-	SentinelCheckQuorum(ip string) error
+	SentinelCheckQuorum(ip, password string) error
 	GetReplicationInfo(ip, port, password string) (*ReplicationInfo, error)
 	GetMemoryInfo(ip, port, password string) (*MemoryInfo, error)
 	SetPassword(ip, port, password, newPassword string) error
-	SetSentinelAuthPass(ip, password string) error
+	SetSentinelAuthPass(ip, password, sentinelPassword string) error
 	FailoverTo(ip, port, password, targetIP string, timeout time.Duration) error
 	FailoverAbort(ip, port, password string) error
 	GetRunID(ip, port, password string) (string, error)
@@ -77,6 +80,29 @@ func redisOptions(addr, password string) *rediscli.Options {
 		WriteTimeout: 2 * time.Second,
 		MaxRetries:   1,
 	}
+}
+
+// sentinelOptions are the options for the Sentinel at ip. password is the
+// Sentinel password from sentinel.auth.secretPath, or empty.
+func sentinelOptions(ip, password string) *rediscli.Options {
+	return withSentinelAuth(redisOptions(net.JoinHostPort(ip, sentinelPort), ""), password)
+}
+
+// withSentinelAuth makes the client send AUTH with password on each new
+// connection. A Sentinel without requirepass refuses AUTH. When
+// sentinel.auth.secretPath is first set, the Sentinels restart one by one, so
+// the client goes on without AUTH where a Sentinel has no password yet.
+func withSentinelAuth(options *rediscli.Options, password string) *rediscli.Options {
+	if password == "" {
+		return options
+	}
+	options.OnConnect = func(ctx context.Context, cn *rediscli.Conn) error {
+		if err := cn.Auth(ctx, password).Err(); err != nil && !IsNoPasswordError(err) {
+			return err
+		}
+		return nil
+	}
+	return options
 }
 
 func closeClient(rClient *rediscli.Client) {

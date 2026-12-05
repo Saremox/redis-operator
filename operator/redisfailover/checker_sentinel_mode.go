@@ -305,7 +305,7 @@ type monitorTarget struct {
 
 // healSentinelMonitor makes the Sentinel sip monitor the master of target.
 func (r *RedisFailoverHandler) healSentinelMonitor(rf *redisfailoverv1.RedisFailover, sentinels []string, heal *sentinelHeal, sip string, target *monitorTarget) error {
-	err := r.rfChecker.CheckSentinelMonitor(sip, target.master, target.port)
+	err := r.rfChecker.CheckSentinelMonitor(sip, rf, target.master, target.port)
 	setRedisCheckerMetrics(r.mClient, "sentinel", rf.Namespace, rf.Name, metrics.SENTINEL_WRONG_MASTER, sip, err)
 	if heal.skip(sip, err) || err == nil {
 		return nil
@@ -331,7 +331,7 @@ func (r *RedisFailoverHandler) healSentinelMonitor(rf *redisfailoverv1.RedisFail
 			target.master = freshMaster
 			// The Sentinel can already monitor the new master. A new
 			// monitor then only resets its state.
-			err = r.rfChecker.CheckSentinelMonitor(sip, target.master, target.port)
+			err = r.rfChecker.CheckSentinelMonitor(sip, rf, target.master, target.port)
 			setRedisCheckerMetrics(r.mClient, "sentinel", rf.Namespace, rf.Name, metrics.SENTINEL_WRONG_MASTER, sip, err)
 			if err == nil || heal.skip(sip, err) {
 				return nil
