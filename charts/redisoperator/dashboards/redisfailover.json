@@ -248,7 +248,7 @@
             "type": "prometheus",
             "uid": "${datasource}"
           },
-          "expr": "count(max by (pod) (redis_instance_info{namespace=\"$namespace\", pod=~\"rfr-$redisfailover-[0-9]+\", role=\"master\"})) or vector(0)",
+          "expr": "count(max by (pod) (redis_instance_info{namespace=\"$namespace\", pod=~\"rfr-$redisfailover-[0-9]+\", role=\"master\"})) or (0 * max(redis_up{namespace=\"$namespace\", pod=~\"rfr-$redisfailover-[0-9]+\"}))",
           "legendFormat": "__auto",
           "refId": "A",
           "instant": true,
@@ -278,7 +278,8 @@
           },
           "color": {
             "mode": "thresholds"
-          }
+          },
+          "noValue": "No data"
         },
         "overrides": []
       },
@@ -598,7 +599,7 @@
             "type": "prometheus",
             "uid": "${datasource}"
           },
-          "expr": "(sum(increase(redis_operator_controller_redis_checks_total{${ns_label}=\"$namespace\", resource=\"$redisfailover\", status=\"UNHEALTHY\"}[$__range])) or vector(0)) + (sum(increase(redis_operator_controller_sentinel_checks_total{${ns_label}=\"$namespace\", resource=\"$redisfailover\", status=\"UNHEALTHY\"}[$__range])) or vector(0))",
+          "expr": "(sum(clamp_min(redis_operator_controller_redis_checks_total{${ns_label}=\"$namespace\", resource=\"$redisfailover\", status=\"UNHEALTHY\"} - (redis_operator_controller_redis_checks_total{${ns_label}=\"$namespace\", resource=\"$redisfailover\", status=\"UNHEALTHY\"} offset $__range or redis_operator_controller_redis_checks_total{${ns_label}=\"$namespace\", resource=\"$redisfailover\", status=\"UNHEALTHY\"} * 0), 0)) or vector(0)) + (sum(clamp_min(redis_operator_controller_sentinel_checks_total{${ns_label}=\"$namespace\", resource=\"$redisfailover\", status=\"UNHEALTHY\"} - (redis_operator_controller_sentinel_checks_total{${ns_label}=\"$namespace\", resource=\"$redisfailover\", status=\"UNHEALTHY\"} offset $__range or redis_operator_controller_sentinel_checks_total{${ns_label}=\"$namespace\", resource=\"$redisfailover\", status=\"UNHEALTHY\"} * 0), 0)) or vector(0))",
           "legendFormat": "__auto",
           "refId": "A",
           "instant": true,
@@ -799,7 +800,7 @@
     {
       "type": "stat",
       "title": "Max replication lag",
-      "description": "The largest difference between the replication offset of the master and the offset of a replica.",
+      "description": "The largest number of bytes that a replica is behind the master, as the master reports it.",
       "id": 11,
       "datasource": {
         "type": "prometheus",
@@ -817,7 +818,7 @@
             "type": "prometheus",
             "uid": "${datasource}"
           },
-          "expr": "max(max(redis_master_repl_offset{namespace=\"$namespace\", pod=~\"rfr-$redisfailover-[0-9]+\"} and on (pod) redis_instance_info{namespace=\"$namespace\", pod=~\"rfr-$redisfailover-[0-9]+\", role=\"master\"}) - on () group_right max by (pod) (redis_slave_repl_offset{namespace=\"$namespace\", pod=~\"rfr-$redisfailover-[0-9]+\"}))",
+          "expr": "max(clamp_min(max by (pod) (redis_master_repl_offset{namespace=\"$namespace\", pod=~\"rfr-$redisfailover-[0-9]+\"} and on (pod) redis_instance_info{namespace=\"$namespace\", pod=~\"rfr-$redisfailover-[0-9]+\", role=\"master\"}) - on (pod) group_right max by (pod, slave_ip, slave_port) (redis_connected_slave_offset_bytes{namespace=\"$namespace\", pod=~\"rfr-$redisfailover-[0-9]+\"}), 0))",
           "legendFormat": "__auto",
           "refId": "A",
           "instant": true,
@@ -1416,7 +1417,7 @@
     {
       "type": "timeseries",
       "title": "Replication lag",
-      "description": "Bytes that each replica is behind the master.",
+      "description": "Bytes that each replica is behind the master, as the master reports it. The master knows a replica by its IP and port.",
       "id": 17,
       "datasource": {
         "type": "prometheus",
@@ -1434,8 +1435,8 @@
             "type": "prometheus",
             "uid": "${datasource}"
           },
-          "expr": "max(redis_master_repl_offset{namespace=\"$namespace\", pod=~\"rfr-$redisfailover-[0-9]+\"} and on (pod) redis_instance_info{namespace=\"$namespace\", pod=~\"rfr-$redisfailover-[0-9]+\", role=\"master\"}) - on () group_right max by (pod) (redis_slave_repl_offset{namespace=\"$namespace\", pod=~\"rfr-$redisfailover-[0-9]+\"})",
-          "legendFormat": "{{pod}}",
+          "expr": "clamp_min(max by (pod) (redis_master_repl_offset{namespace=\"$namespace\", pod=~\"rfr-$redisfailover-[0-9]+\"} and on (pod) redis_instance_info{namespace=\"$namespace\", pod=~\"rfr-$redisfailover-[0-9]+\", role=\"master\"}) - on (pod) group_right max by (pod, slave_ip, slave_port) (redis_connected_slave_offset_bytes{namespace=\"$namespace\", pod=~\"rfr-$redisfailover-[0-9]+\"}), 0)",
+          "legendFormat": "{{slave_ip}}:{{slave_port}}",
           "refId": "A",
           "range": true
         }
@@ -2522,7 +2523,7 @@
     {
       "type": "timeseries",
       "title": "Unhealthy checks",
-      "description": "Checks per minute that found a problem, by indicator and pod. NA is a check of the whole RedisFailover.",
+      "description": "Checks that found a problem in each interval of the graph, by indicator and pod. NA is a check of the whole RedisFailover.",
       "id": 31,
       "datasource": {
         "type": "prometheus",
@@ -2540,7 +2541,7 @@
             "type": "prometheus",
             "uid": "${datasource}"
           },
-          "expr": "sum by (indicator, pod_name) (60 * rate(redis_operator_controller_redis_checks_total{${ns_label}=\"$namespace\", resource=\"$redisfailover\", status=\"UNHEALTHY\"}[$__rate_interval])) > 0",
+          "expr": "sum by (indicator, pod_name) (clamp_min(redis_operator_controller_redis_checks_total{${ns_label}=\"$namespace\", resource=\"$redisfailover\", status=\"UNHEALTHY\"} - (redis_operator_controller_redis_checks_total{${ns_label}=\"$namespace\", resource=\"$redisfailover\", status=\"UNHEALTHY\"} offset $__interval or redis_operator_controller_redis_checks_total{${ns_label}=\"$namespace\", resource=\"$redisfailover\", status=\"UNHEALTHY\"} * 0), 0)) > 0",
           "legendFormat": "redis {{indicator}} {{pod_name}}",
           "refId": "A",
           "range": true
@@ -2550,7 +2551,7 @@
             "type": "prometheus",
             "uid": "${datasource}"
           },
-          "expr": "sum by (indicator, pod_name) (60 * rate(redis_operator_controller_sentinel_checks_total{${ns_label}=\"$namespace\", resource=\"$redisfailover\", status=\"UNHEALTHY\"}[$__rate_interval])) > 0",
+          "expr": "sum by (indicator, pod_name) (clamp_min(redis_operator_controller_sentinel_checks_total{${ns_label}=\"$namespace\", resource=\"$redisfailover\", status=\"UNHEALTHY\"} - (redis_operator_controller_sentinel_checks_total{${ns_label}=\"$namespace\", resource=\"$redisfailover\", status=\"UNHEALTHY\"} offset $__interval or redis_operator_controller_sentinel_checks_total{${ns_label}=\"$namespace\", resource=\"$redisfailover\", status=\"UNHEALTHY\"} * 0), 0)) > 0",
           "legendFormat": "sentinel {{indicator}} {{pod_name}}",
           "refId": "B",
           "range": true
@@ -2575,7 +2576,8 @@
           "color": {
             "mode": "palette-classic"
           },
-          "min": 0
+          "min": 0,
+          "decimals": 0
         },
         "overrides": []
       },
@@ -2594,7 +2596,7 @@
     {
       "type": "timeseries",
       "title": "Failed commands of the operator",
-      "description": "Commands per minute that the operator sent to the Redis and Sentinel pods and that failed, by operation and error.",
+      "description": "Commands that the operator sent to the Redis and Sentinel pods and that failed in each interval of the graph, by operation and error.",
       "id": 32,
       "datasource": {
         "type": "prometheus",
@@ -2612,7 +2614,7 @@
             "type": "prometheus",
             "uid": "${datasource}"
           },
-          "expr": "sum by (kind, operation, err) (60 * rate(redis_operator_controller_redis_operations_total{${ns_label}=\"$namespace\", pod_name=~\"rfr-$redisfailover-[0-9]+|rfs-$redisfailover-([0-9]+|[a-z0-9]+-[a-z0-9]{5})\", status=\"FAIL\"}[$__rate_interval])) > 0",
+          "expr": "sum by (kind, operation, err) (clamp_min(redis_operator_controller_redis_operations_total{${ns_label}=\"$namespace\", pod_name=~\"rfr-$redisfailover-[0-9]+|rfs-$redisfailover-([0-9]+|[a-z0-9]+-[a-z0-9]{5})\", status=\"FAIL\"} - (redis_operator_controller_redis_operations_total{${ns_label}=\"$namespace\", pod_name=~\"rfr-$redisfailover-[0-9]+|rfs-$redisfailover-([0-9]+|[a-z0-9]+-[a-z0-9]{5})\", status=\"FAIL\"} offset $__interval or redis_operator_controller_redis_operations_total{${ns_label}=\"$namespace\", pod_name=~\"rfr-$redisfailover-[0-9]+|rfs-$redisfailover-([0-9]+|[a-z0-9]+-[a-z0-9]{5})\", status=\"FAIL\"} * 0), 0)) > 0",
           "legendFormat": "{{kind}} {{operation}} {{err}}",
           "refId": "A",
           "range": true
@@ -2637,7 +2639,8 @@
           "color": {
             "mode": "palette-classic"
           },
-          "min": 0
+          "min": 0,
+          "decimals": 0
         },
         "overrides": []
       },
@@ -2656,7 +2659,7 @@
     {
       "type": "timeseries",
       "title": "Failed ensure operations",
-      "description": "Attempts per minute to create or update a resource of the RedisFailover that failed, by kind and resource.",
+      "description": "Attempts to create or update a resource of the RedisFailover that failed in each interval of the graph, by kind and resource.",
       "id": 33,
       "datasource": {
         "type": "prometheus",
@@ -2674,7 +2677,7 @@
             "type": "prometheus",
             "uid": "${datasource}"
           },
-          "expr": "sum by (kind, resource_name) (60 * rate(redis_operator_controller_ensure_resource_total{${ns_label}=\"$namespace\", name=\"$redisfailover\", status=\"FAIL\"}[$__rate_interval])) > 0",
+          "expr": "sum by (kind, resource_name) (clamp_min(redis_operator_controller_ensure_resource_total{${ns_label}=\"$namespace\", name=\"$redisfailover\", status=\"FAIL\"} - (redis_operator_controller_ensure_resource_total{${ns_label}=\"$namespace\", name=\"$redisfailover\", status=\"FAIL\"} offset $__interval or redis_operator_controller_ensure_resource_total{${ns_label}=\"$namespace\", name=\"$redisfailover\", status=\"FAIL\"} * 0), 0)) > 0",
           "legendFormat": "{{kind}} {{resource_name}}",
           "refId": "A",
           "range": true
@@ -2699,7 +2702,8 @@
           "color": {
             "mode": "palette-classic"
           },
-          "min": 0
+          "min": 0,
+          "decimals": 0
         },
         "overrides": []
       },
@@ -2718,7 +2722,7 @@
     {
       "type": "timeseries",
       "title": "Failed Kubernetes API calls in the namespace",
-      "description": "Kubernetes API calls per minute of the operator in the namespace that failed. The calls of other RedisFailovers in the namespace count too.",
+      "description": "Kubernetes API calls of the operator in the namespace that failed in each interval of the graph. The calls of other RedisFailovers in the namespace count too.",
       "id": 34,
       "datasource": {
         "type": "prometheus",
@@ -2736,7 +2740,7 @@
             "type": "prometheus",
             "uid": "${datasource}"
           },
-          "expr": "sum by (kind, name, operation, err) (60 * rate(redis_operator_controller_k8s_operations_total{${ns_label}=\"$namespace\", status=\"FAIL\"}[$__rate_interval])) > 0",
+          "expr": "sum by (kind, name, operation, err) (clamp_min(redis_operator_controller_k8s_operations_total{${ns_label}=\"$namespace\", status=\"FAIL\"} - (redis_operator_controller_k8s_operations_total{${ns_label}=\"$namespace\", status=\"FAIL\"} offset $__interval or redis_operator_controller_k8s_operations_total{${ns_label}=\"$namespace\", status=\"FAIL\"} * 0), 0)) > 0",
           "legendFormat": "{{operation}} {{kind}} {{name}} {{err}}",
           "refId": "A",
           "range": true
@@ -2761,7 +2765,8 @@
           "color": {
             "mode": "palette-classic"
           },
-          "min": 0
+          "min": 0,
+          "decimals": 0
         },
         "overrides": []
       },
