@@ -8,6 +8,7 @@ import (
 
 	redisfailoverv1 "github.com/saremox/redis-operator/api/redisfailover/v1"
 	"github.com/saremox/redis-operator/log"
+	"github.com/saremox/redis-operator/service/k8s"
 	"github.com/saremox/redis-operator/service/redis"
 )
 
@@ -16,7 +17,11 @@ var errInsufficientSentinels = errors.New("insufficient sentinels to reach the q
 // CheckSentinelNumberInMemory returns an error when the Sentinel does not
 // know the expected number of Sentinels.
 func (r *RedisFailoverChecker) CheckSentinelNumberInMemory(sentinel string, rf *redisfailoverv1.RedisFailover) error {
-	nSentinels, err := r.redisClient.GetNumberSentinelsInMemory(sentinel)
+	password, err := k8s.GetSentinelPassword(r.k8sService, rf)
+	if err != nil {
+		return err
+	}
+	nSentinels, err := r.redisClient.GetNumberSentinelsInMemory(sentinel, password)
 	if err != nil {
 		return err
 	}
@@ -62,12 +67,16 @@ func (r *RedisFailoverChecker) CheckSentinelsCannotFailover(rf *redisfailoverv1.
 	if err != nil {
 		return false, err
 	}
+	password, err := k8s.GetSentinelPassword(r.k8sService, rf)
+	if err != nil {
+		return false, err
+	}
 	if len(sentinels) < int(rf.Spec.Sentinel.Replicas) {
 		logger.Warningf("%d of %d Sentinels run, all are necessary to be sure that Sentinel cannot fail over", len(sentinels), rf.Spec.Sentinel.Replicas)
 		return false, nil
 	}
 	for _, sip := range sentinels {
-		if r.sentinelCanFailover(logger, sip, pods) {
+		if r.sentinelCanFailover(logger, sip, password, pods) {
 			return false, nil
 		}
 	}
@@ -77,8 +86,8 @@ func (r *RedisFailoverChecker) CheckSentinelsCannotFailover(rf *redisfailoverv1.
 // sentinelCanFailover reports whether the Sentinel at sip can fail over to a
 // pod in pods, a map of pod IP and pod DNS name to pod name. A Sentinel that
 // does not answer can.
-func (r *RedisFailoverChecker) sentinelCanFailover(logger log.Logger, sip string, pods map[string]string) bool {
-	master, _, err := r.redisClient.GetSentinelMonitor(sip)
+func (r *RedisFailoverChecker) sentinelCanFailover(logger log.Logger, sip, password string, pods map[string]string) bool {
+	master, _, err := r.redisClient.GetSentinelMonitor(sip, password)
 	if err != nil {
 		logger.Warningf("Sentinel %s did not give its master, so it can know a replica: %v", sip, err)
 		return true
@@ -89,7 +98,7 @@ func (r *RedisFailoverChecker) sentinelCanFailover(logger log.Logger, sip string
 	}
 	// 127.0.0.1 is the address in the configuration of a new Sentinel.
 	if master != "127.0.0.1" {
-		down, err := r.redisClient.SentinelMasterDown(sip)
+		down, err := r.redisClient.SentinelMasterDown(sip, password)
 		if err != nil {
 			logger.Warningf("Sentinel %s did not give the state of its master: %v", sip, err)
 			return true
@@ -99,7 +108,7 @@ func (r *RedisFailoverChecker) sentinelCanFailover(logger log.Logger, sip string
 			return true
 		}
 	}
-	replicas, err := r.redisClient.GetSentinelReplicas(sip)
+	replicas, err := r.redisClient.GetSentinelReplicas(sip, password)
 	if err != nil {
 		logger.Warningf("Sentinel %s did not give its replicas, so it can know one: %v", sip, err)
 		return true
@@ -130,9 +139,13 @@ func (r *RedisFailoverChecker) CheckSentinelQuorum(rFailover *redisfailoverv1.Re
 		return unhealthyCnt, errInsufficientSentinels
 	}
 
+	password, err := k8s.GetSentinelPassword(r.k8sService, rFailover)
+	if err != nil {
+		return unhealthyCnt, err
+	}
 	unhealthyCnt = 0
 	for _, sip := range sentinels {
-		err = r.redisClient.SentinelCheckQuorum(sip)
+		err = r.redisClient.SentinelCheckQuorum(sip, password)
 		if err != nil {
 			unhealthyCnt += 1
 		} else {
@@ -149,7 +162,11 @@ func (r *RedisFailoverChecker) CheckSentinelQuorum(rFailover *redisfailoverv1.Re
 // CheckSentinelSlavesNumberInMemory returns an error when the Sentinel does
 // not know the expected number of replicas.
 func (r *RedisFailoverChecker) CheckSentinelSlavesNumberInMemory(sentinel string, rf *redisfailoverv1.RedisFailover) error {
-	nSlaves, err := r.redisClient.GetNumberSentinelSlavesInMemory(sentinel)
+	password, err := k8s.GetSentinelPassword(r.k8sService, rf)
+	if err != nil {
+		return err
+	}
+	nSlaves, err := r.redisClient.GetNumberSentinelSlavesInMemory(sentinel, password)
 	if err != nil {
 		return err
 	}
@@ -182,7 +199,11 @@ func (r *RedisFailoverChecker) CheckSentinelSlavesNumberInMemory(sentinel string
 // for example with a PVC in a lost zone. Then a check for all the replicas
 // blocks the rollout for all time.
 func (r *RedisFailoverChecker) CheckSentinelSlavesNumberQuorumInMemory(sentinel string, rf *redisfailoverv1.RedisFailover) error {
-	nSlaves, err := r.redisClient.GetNumberSentinelSlavesInMemory(sentinel)
+	password, err := k8s.GetSentinelPassword(r.k8sService, rf)
+	if err != nil {
+		return err
+	}
+	nSlaves, err := r.redisClient.GetNumberSentinelSlavesInMemory(sentinel, password)
 	if err != nil {
 		return err
 	}
@@ -199,13 +220,17 @@ func (r *RedisFailoverChecker) CheckSentinelSlavesNumberQuorumInMemory(sentinel 
 }
 
 // CheckSentinelMonitor controls if the sentinels are monitoring the expected master.
-func (r *RedisFailoverChecker) CheckSentinelMonitor(sentinel string, monitor ...string) error {
+func (r *RedisFailoverChecker) CheckSentinelMonitor(sentinel string, rf *redisfailoverv1.RedisFailover, monitor ...string) error {
 	monitorIP := monitor[0]
 	monitorPort := ""
 	if len(monitor) > 1 {
 		monitorPort = monitor[1]
 	}
-	actualMonitorIP, actualMonitorPort, err := r.redisClient.GetSentinelMonitor(sentinel)
+	password, err := k8s.GetSentinelPassword(r.k8sService, rf)
+	if err != nil {
+		return err
+	}
+	actualMonitorIP, actualMonitorPort, err := r.redisClient.GetSentinelMonitor(sentinel, password)
 	if err != nil {
 		return err
 	}
@@ -216,8 +241,12 @@ func (r *RedisFailoverChecker) CheckSentinelMonitor(sentinel string, monitor ...
 }
 
 // GetSentinelFailover returns the failover state of the Sentinel.
-func (r *RedisFailoverChecker) GetSentinelFailover(sentinel string) (redis.SentinelFailover, error) {
-	return r.redisClient.GetSentinelFailover(sentinel)
+func (r *RedisFailoverChecker) GetSentinelFailover(sentinel string, rf *redisfailoverv1.RedisFailover) (redis.SentinelFailover, error) {
+	password, err := k8s.GetSentinelPassword(r.k8sService, rf)
+	if err != nil {
+		return redis.SentinelFailover{}, err
+	}
+	return r.redisClient.GetSentinelFailover(sentinel, password)
 }
 
 // GetSentinelMasterIPs returns the master IP that each running Sentinel gives
@@ -229,12 +258,16 @@ func (r *RedisFailoverChecker) GetSentinelMasterIPs(rf *redisfailoverv1.RedisFai
 	if err != nil {
 		return nil, err
 	}
+	password, err := k8s.GetSentinelPassword(r.k8sService, rf)
+	if err != nil {
+		return nil, err
+	}
 	ips := make([]string, 0, len(pods.Items))
 	for _, sp := range pods.Items {
 		if sp.Status.Phase != corev1.PodRunning {
 			continue
 		}
-		ip, err := r.redisClient.GetSentinelMasterIP(sp.Status.PodIP)
+		ip, err := r.redisClient.GetSentinelMasterIP(sp.Status.PodIP, password)
 		if err != nil {
 			ip = ""
 		}

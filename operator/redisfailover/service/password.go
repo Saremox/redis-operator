@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	redisfailoverv1 "github.com/saremox/redis-operator/api/redisfailover/v1"
+	"github.com/saremox/redis-operator/service/k8s"
 	"github.com/saremox/redis-operator/service/redis"
 	v1 "k8s.io/api/core/v1"
 )
@@ -179,12 +180,16 @@ func (r *RedisFailoverHealer) ApplySentinelPassword(rf *redisfailoverv1.RedisFai
 	if err != nil {
 		return false, err
 	}
+	sentinelPassword, err := k8s.GetSentinelPassword(r.k8sService, rf)
+	if err != nil {
+		return false, err
+	}
 	complete := true
 	for _, sp := range sps.Items {
 		if sp.Status.Phase != v1.PodRunning || sp.DeletionTimestamp != nil {
 			continue
 		}
-		if err := r.redisClient.SetSentinelAuthPass(sp.Status.PodIP, password); err != nil {
+		if err := r.redisClient.SetSentinelAuthPass(sp.Status.PodIP, password, sentinelPassword); err != nil {
 			if redis.IsUnreachableError(err) {
 				r.logger.WithField("redisfailover", rf.Name).WithField("namespace", rf.Namespace).Warningf("Sentinel pod %s is unreachable, its password is changed later: %v", sp.Name, err)
 				complete = false

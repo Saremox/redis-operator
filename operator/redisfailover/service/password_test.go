@@ -486,8 +486,8 @@ func TestApplySentinelPassword(t *testing.T) {
 			ms := &mK8SService.Services{}
 			ms.On("GetSentinelPods", namespace, rfservice.GetSentinelName(rf)).Return(sentinels, test.listErr)
 			mr := &mRedisService.Client{}
-			mr.On("SetSentinelAuthPass", "10.0.1.1", "new").Return(test.setErr)
-			mr.On("SetSentinelAuthPass", "10.0.1.2", "new").Return(nil)
+			mr.On("SetSentinelAuthPass", "10.0.1.1", "new", "").Return(test.setErr)
+			mr.On("SetSentinelAuthPass", "10.0.1.2", "new", "").Return(nil)
 
 			healer := rfservice.NewRedisFailoverHealer(ms, mr, log.DummyLogger{})
 			complete, err := healer.ApplySentinelPassword(rf, "new")

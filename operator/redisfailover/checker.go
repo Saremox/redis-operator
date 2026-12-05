@@ -260,7 +260,7 @@ func (r *RedisFailoverHandler) healBootstrapSentinels(rf *redisfailoverv1.RedisF
 	heal := r.startSentinelHeal(rf)
 	defer r.saveSentinelResets(heal, sentinels)
 	for _, sip := range sentinels {
-		err = r.rfChecker.CheckSentinelMonitor(sip, bootstrapSettings.Host, bootstrapSettings.Port)
+		err = r.rfChecker.CheckSentinelMonitor(sip, rf, bootstrapSettings.Host, bootstrapSettings.Port)
 		setRedisCheckerMetrics(r.mClient, "sentinel", rf.Namespace, rf.Name, metrics.SENTINEL_WRONG_MASTER, sip, err)
 		if heal.skip(sip, err) {
 			continue

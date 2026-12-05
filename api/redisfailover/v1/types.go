@@ -380,6 +380,20 @@ type SentinelSettings struct {
 	// minAvailable for the sentinel pods. Defaults to the Sentinel quorum,
 	// replicas/2+1 (or 1 when sentinel replicas <= 2).
 	PodDisruptionBudgetMinAvailable *intstr.IntOrString `json:"podDisruptionBudgetMinAvailable,omitempty"`
+	// Auth sets a password on the Sentinel port. Without it, every pod that
+	// reaches the port can send SENTINEL FAILOVER or SENTINEL SET.
+	Auth SentinelAuthSettings `json:"auth,omitempty"`
+}
+
+// SentinelAuthSettings configures the Sentinel password.
+type SentinelAuthSettings struct {
+	// SecretPath is the name of a Secret in the namespace of the RedisFailover.
+	// Its key password becomes the requirepass of each Sentinel, which the
+	// Sentinels also use with each other. It can be the Secret of
+	// auth.secretPath. A client that asks the Sentinels for the master needs
+	// this password. A set, changed or removed value restarts the Sentinel
+	// pods, and a set or removed value also restarts the Redis pods.
+	SecretPath string `json:"secretPath,omitempty"`
 }
 
 // SentinelWorkload is the kind of workload that runs the Sentinel pods.
@@ -397,7 +411,8 @@ const (
 // AuthSettings configures the Redis password.
 type AuthSettings struct {
 	// SecretPath is the name of a Secret in the namespace of the RedisFailover.
-	// Its key password is the Redis password. Sentinel has no password.
+	// Its key password is the Redis password. sentinel.auth sets the Sentinel
+	// password.
 	SecretPath string `json:"secretPath,omitempty"`
 }
 

@@ -266,7 +266,7 @@ func TestCheckSentinelQuorumLeavesTheLogToTheCaller(t *testing.T) {
 			ms := &mK8SService.Services{}
 			ms.On("GetSentinelPods", namespace, rfservice.GetSentinelName(rf)).Once().Return(sentinels, nil)
 			mr := &mRedisService.Client{}
-			mr.On("SentinelCheckQuorum", mock.Anything).Return(test.ckquorum)
+			mr.On("SentinelCheckQuorum", mock.Anything, "").Return(test.ckquorum)
 			logger, logs := newRecordingLogger()
 
 			checker := rfservice.NewRedisFailoverChecker(ms, mr, logger, metrics.Dummy)
@@ -602,9 +602,9 @@ func TestCheckSentinelsCannotFailoverLogContext(t *testing.T) {
 			ms.On("GetStatefulSetPods", namespace, rfservice.GetRedisName(rf)).Once().Return(&corev1.PodList{Items: []corev1.Pod{readyPod("rfr-0", "10.0.0.1")}}, nil)
 			ms.On("GetSentinelPods", namespace, rfservice.GetSentinelName(rf)).Once().Return(sentinel, nil)
 			mr := &mRedisService.Client{}
-			mr.On("GetSentinelMonitor", "1.1.1.1").Maybe().Return(test.monitor, "6379", test.monErr)
-			mr.On("SentinelMasterDown", "1.1.1.1").Maybe().Return(test.down, test.downErr)
-			mr.On("GetSentinelReplicas", "1.1.1.1").Maybe().Return(test.replicas, test.replErr)
+			mr.On("GetSentinelMonitor", "1.1.1.1", "").Maybe().Return(test.monitor, "6379", test.monErr)
+			mr.On("SentinelMasterDown", "1.1.1.1", "").Maybe().Return(test.down, test.downErr)
+			mr.On("GetSentinelReplicas", "1.1.1.1", "").Maybe().Return(test.replicas, test.replErr)
 			logger, logs := newRecordingLogger()
 
 			checker := rfservice.NewRedisFailoverChecker(ms, mr, logger, metrics.Dummy)

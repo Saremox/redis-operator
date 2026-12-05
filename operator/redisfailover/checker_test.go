@@ -326,34 +326,34 @@ func TestCheckAndHeal(t *testing.T) {
 				mrfc.On("GetSentinelsIPs", rf).Once().Return([]string{sentinel}, nil)
 				if !test.sentinelMonitorBroken {
 					if test.bootstrapping {
-						mrfc.On("CheckSentinelMonitor", sentinel, bootstrapMaster, bootstrapMasterPort).Once().Return(nil)
+						mrfc.On("CheckSentinelMonitor", sentinel, mock.Anything, bootstrapMaster, bootstrapMasterPort).Once().Return(nil)
 					} else {
-						mrfc.On("CheckSentinelMonitor", sentinel, master, "0").Once().Return(nil)
+						mrfc.On("CheckSentinelMonitor", sentinel, mock.Anything, master, "0").Once().Return(nil)
 					}
 				} else {
 					if test.bootstrapping {
-						mrfc.On("CheckSentinelMonitor", sentinel, bootstrapMaster, bootstrapMasterPort).Once().Return(errors.New(""))
+						mrfc.On("CheckSentinelMonitor", sentinel, mock.Anything, bootstrapMaster, bootstrapMasterPort).Once().Return(errors.New(""))
 						mrfh.On("NewSentinelMonitorWithPort", sentinel, bootstrapMaster, bootstrapMasterPort, rf).Once().Return(nil)
-						mrfc.On("GetSentinelFailover", mock.Anything).Maybe().Return(redis.SentinelFailover{}, nil)
+						mrfc.On("GetSentinelFailover", mock.Anything, mock.Anything).Maybe().Return(redis.SentinelFailover{}, nil)
 					} else {
-						mrfc.On("CheckSentinelMonitor", sentinel, master, "0").Once().Return(errors.New(""))
+						mrfc.On("CheckSentinelMonitor", sentinel, mock.Anything, master, "0").Once().Return(errors.New(""))
 						mrfh.On("NewSentinelMonitor", sentinel, master, rf).Once().Return(nil)
-						mrfc.On("GetSentinelFailover", mock.Anything).Maybe().Return(redis.SentinelFailover{}, nil)
+						mrfc.On("GetSentinelFailover", mock.Anything, mock.Anything).Maybe().Return(redis.SentinelFailover{}, nil)
 					}
 				}
 				if !test.sentinelNumberInMemoryBroken {
 					mrfc.On("CheckSentinelNumberInMemory", sentinel, rf).Once().Return(nil)
 				} else {
 					mrfc.On("CheckSentinelNumberInMemory", sentinel, rf).Once().Return(errors.New(""))
-					mrfh.On("RestoreSentinel", sentinel).Once().Return(nil)
-					mrfc.On("GetSentinelFailover", mock.Anything).Maybe().Return(redis.SentinelFailover{}, nil)
+					mrfh.On("RestoreSentinel", sentinel, mock.Anything).Once().Return(nil)
+					mrfc.On("GetSentinelFailover", mock.Anything, mock.Anything).Maybe().Return(redis.SentinelFailover{}, nil)
 				}
 				if !test.sentinelSlavesNumberInMemoryBroken {
 					mrfc.On("CheckSentinelSlavesNumberInMemory", sentinel, rf).Once().Return(nil)
 				} else {
 					mrfc.On("CheckSentinelSlavesNumberInMemory", sentinel, rf).Once().Return(errors.New(""))
-					mrfh.On("RestoreSentinel", sentinel).Once().Return(nil)
-					mrfc.On("GetSentinelFailover", mock.Anything).Maybe().Return(redis.SentinelFailover{}, nil)
+					mrfh.On("RestoreSentinel", sentinel, mock.Anything).Once().Return(nil)
+					mrfc.On("GetSentinelFailover", mock.Anything, mock.Anything).Maybe().Return(redis.SentinelFailover{}, nil)
 				}
 				mrfh.On("SetSentinelCustomConfig", sentinel, rf).Once().Return(nil)
 			}
@@ -894,7 +894,7 @@ func TestCheckAndHealSteadyStateWritesNoStatus(t *testing.T) {
 				mrfc.On("GetRedisesSlavesPods", rf).Return([]string{}, nil)
 				mrfc.On("GetRedisesMasterPod", rf).Return(master, nil)
 				mrfc.On("GetRedisRevisionHash", master, rf).Return("1", nil)
-				mrfc.On("CheckSentinelMonitor", sentinel, master, "0").Return(nil)
+				mrfc.On("CheckSentinelMonitor", sentinel, mock.Anything, master, "0").Return(nil)
 				healthySentinels(mrfc, mrfh, rf)
 			},
 			wantState: v1.HealthyState,
@@ -922,7 +922,7 @@ func TestCheckAndHealSteadyStateWritesNoStatus(t *testing.T) {
 			setup: func(mrfc *mRFService.RedisFailoverCheck, mrfh *mRFService.RedisFailoverHeal, rf *v1.RedisFailover) {
 				bootstrapRedis(mrfc, mrfh, rf)
 				mrfc.On("IsSentinelRunning", rf).Return(true)
-				mrfc.On("CheckSentinelMonitor", sentinel, bootstrapHost, bootstrapPort).Return(nil)
+				mrfc.On("CheckSentinelMonitor", sentinel, mock.Anything, bootstrapHost, bootstrapPort).Return(nil)
 				healthySentinels(mrfc, mrfh, rf)
 			},
 			wantState: v1.HealthyState,
@@ -1224,7 +1224,7 @@ func TestCheckAndHealPlainModeErrorBranches(t *testing.T) {
 				// UpdateRedisesPods' own internal GetMasterIP call.
 				mrfc.On("GetMasterIP", rf).Once().Return(master, nil)
 				mrfc.On("GetSentinelsIPs", rf).Once().Return([]string{sentinel}, nil)
-				mrfc.On("CheckSentinelMonitor", sentinel, master, port).Once().Return(errors.New("mon err"))
+				mrfc.On("CheckSentinelMonitor", sentinel, mock.Anything, master, port).Once().Return(errors.New("mon err"))
 				mrfc.On("GetMasterIP", rf).Once().Return("", errors.New("reverify master err"))
 			},
 			wantErr:     true,
@@ -1248,11 +1248,11 @@ func TestCheckAndHealPlainModeErrorBranches(t *testing.T) {
 				// UpdateRedisesPods' own internal GetMasterIP call.
 				mrfc.On("GetMasterIP", rf).Once().Return(master, nil)
 				mrfc.On("GetSentinelsIPs", rf).Once().Return([]string{sentinel}, nil)
-				mrfc.On("CheckSentinelMonitor", sentinel, master, port).Once().Return(errors.New("mon err"))
+				mrfc.On("CheckSentinelMonitor", sentinel, mock.Anything, master, port).Once().Return(errors.New("mon err"))
 				mrfc.On("GetMasterIP", rf).Once().Return(newMaster, nil)
-				mrfc.On("CheckSentinelMonitor", sentinel, newMaster, port).Once().Return(errors.New("mon err"))
+				mrfc.On("CheckSentinelMonitor", sentinel, mock.Anything, newMaster, port).Once().Return(errors.New("mon err"))
 				mrfh.On("NewSentinelMonitor", sentinel, newMaster, rf).Once().Return(errors.New("new monitor err"))
-				mrfc.On("GetSentinelFailover", mock.Anything).Maybe().Return(redis.SentinelFailover{}, nil)
+				mrfc.On("GetSentinelFailover", mock.Anything, mock.Anything).Maybe().Return(redis.SentinelFailover{}, nil)
 			},
 			wantErr:   true,
 			wantState: v1.NotHealthyState,
@@ -1282,10 +1282,10 @@ func TestCheckAndHealPlainModeErrorBranches(t *testing.T) {
 				// UpdateRedisesPods' own internal GetMasterIP call.
 				mrfc.On("GetMasterIP", rf).Once().Return(master, nil)
 				mrfc.On("GetSentinelsIPs", rf).Once().Return([]string{sentinel}, nil)
-				mrfc.On("CheckSentinelMonitor", sentinel, master, port).Once().Return(nil)
+				mrfc.On("CheckSentinelMonitor", sentinel, mock.Anything, master, port).Once().Return(nil)
 				mrfc.On("CheckSentinelNumberInMemory", sentinel, rf).Once().Return(errors.New("mismatch"))
-				mrfh.On("RestoreSentinel", sentinel).Once().Return(errors.New("restore err"))
-				mrfc.On("GetSentinelFailover", mock.Anything).Maybe().Return(redis.SentinelFailover{}, nil)
+				mrfh.On("RestoreSentinel", sentinel, mock.Anything).Once().Return(errors.New("restore err"))
+				mrfc.On("GetSentinelFailover", mock.Anything, mock.Anything).Maybe().Return(redis.SentinelFailover{}, nil)
 			},
 			wantErr:     true,
 			wantState:   v1.NotHealthyState,
@@ -1308,11 +1308,11 @@ func TestCheckAndHealPlainModeErrorBranches(t *testing.T) {
 				// UpdateRedisesPods' own internal GetMasterIP call.
 				mrfc.On("GetMasterIP", rf).Once().Return(master, nil)
 				mrfc.On("GetSentinelsIPs", rf).Once().Return([]string{sentinel}, nil)
-				mrfc.On("CheckSentinelMonitor", sentinel, master, port).Once().Return(nil)
+				mrfc.On("CheckSentinelMonitor", sentinel, mock.Anything, master, port).Once().Return(nil)
 				mrfc.On("CheckSentinelNumberInMemory", sentinel, rf).Once().Return(nil)
 				mrfc.On("CheckSentinelSlavesNumberInMemory", sentinel, rf).Once().Return(errors.New("mismatch"))
-				mrfh.On("RestoreSentinel", sentinel).Once().Return(errors.New("restore err"))
-				mrfc.On("GetSentinelFailover", mock.Anything).Maybe().Return(redis.SentinelFailover{}, nil)
+				mrfh.On("RestoreSentinel", sentinel, mock.Anything).Once().Return(errors.New("restore err"))
+				mrfc.On("GetSentinelFailover", mock.Anything, mock.Anything).Maybe().Return(redis.SentinelFailover{}, nil)
 			},
 			wantErr:     true,
 			wantState:   v1.NotHealthyState,
@@ -1335,7 +1335,7 @@ func TestCheckAndHealPlainModeErrorBranches(t *testing.T) {
 				// UpdateRedisesPods' own internal GetMasterIP call.
 				mrfc.On("GetMasterIP", rf).Once().Return(master, nil)
 				mrfc.On("GetSentinelsIPs", rf).Once().Return([]string{sentinel}, nil)
-				mrfc.On("CheckSentinelMonitor", sentinel, master, port).Once().Return(nil)
+				mrfc.On("CheckSentinelMonitor", sentinel, mock.Anything, master, port).Once().Return(nil)
 				mrfc.On("CheckSentinelNumberInMemory", sentinel, rf).Once().Return(nil)
 				mrfc.On("CheckSentinelSlavesNumberInMemory", sentinel, rf).Once().Return(nil)
 				mrfh.On("SetSentinelCustomConfig", sentinel, rf).Once().Return(errors.New("set config err"))
@@ -1427,9 +1427,9 @@ func TestSentinelModeElectsWhenSentinelKnowsNoReplica(t *testing.T) {
 				mrfc.On("GetRedisesMasterPod", rf).Once().Return(newMaster, nil)
 				mrfc.On("GetRedisRevisionHash", newMaster, rf).Once().Return("1", nil)
 				mrfc.On("GetSentinelsIPs", rf).Once().Return([]string{sentinel}, nil)
-				mrfc.On("CheckSentinelMonitor", sentinel, newMaster, port).Once().Return(errors.New("monitors 10.0.0.9"))
+				mrfc.On("CheckSentinelMonitor", sentinel, mock.Anything, newMaster, port).Once().Return(errors.New("monitors 10.0.0.9"))
 				mrfh.On("NewSentinelMonitor", sentinel, newMaster, rf).Once().Return(nil)
-				mrfc.On("GetSentinelFailover", mock.Anything).Maybe().Return(redis.SentinelFailover{}, nil)
+				mrfc.On("GetSentinelFailover", mock.Anything, mock.Anything).Maybe().Return(redis.SentinelFailover{}, nil)
 				mrfc.On("CheckSentinelNumberInMemory", sentinel, rf).Once().Return(nil)
 				mrfc.On("CheckSentinelSlavesNumberInMemory", sentinel, rf).Once().Return(nil)
 				mrfh.On("SetSentinelCustomConfig", sentinel, rf).Once().Return(nil)
@@ -1621,14 +1621,14 @@ func TestCheckAndHealSentinelMonitorUsesRefreshedMaster(t *testing.T) {
 			mrfc.On("GetMasterIP", rf).Once().Return(oldMaster, nil)
 			mrfc.On("GetSentinelsIPs", rf).Once().Return([]string{sentinel1, sentinel2}, nil)
 			// The master changed before the Sentinel checks.
-			mrfc.On("CheckSentinelMonitor", sentinel1, oldMaster, port).Once().Return(errors.New("monitors " + newMaster))
+			mrfc.On("CheckSentinelMonitor", sentinel1, mock.Anything, oldMaster, port).Once().Return(errors.New("monitors " + newMaster))
 			mrfc.On("GetMasterIP", rf).Once().Return(newMaster, nil)
-			mrfc.On("CheckSentinelMonitor", sentinel1, newMaster, port).Once().Return(test.sentinel1Err)
+			mrfc.On("CheckSentinelMonitor", sentinel1, mock.Anything, newMaster, port).Once().Return(test.sentinel1Err)
 			if test.wantNewMonitor1 {
 				mrfh.On("NewSentinelMonitor", sentinel1, newMaster, rf).Once().Return(nil)
-				mrfc.On("GetSentinelFailover", mock.Anything).Maybe().Return(redis.SentinelFailover{}, nil)
+				mrfc.On("GetSentinelFailover", mock.Anything, mock.Anything).Maybe().Return(redis.SentinelFailover{}, nil)
 			}
-			mrfc.On("CheckSentinelMonitor", sentinel2, newMaster, port).Once().Return(nil)
+			mrfc.On("CheckSentinelMonitor", sentinel2, mock.Anything, newMaster, port).Once().Return(nil)
 			healed := []string{sentinel1, sentinel2}
 			if test.wantSkip1 {
 				healed = healed[1:]
@@ -1739,10 +1739,10 @@ func TestCheckAndHealSkipsUnreachableSentinel(t *testing.T) {
 					}
 					switch step {
 					case "monitor":
-						mrfc.On("CheckSentinelMonitor", s, master, port).Once().Return(checkErr)
+						mrfc.On("CheckSentinelMonitor", s, mock.Anything, master, port).Once().Return(checkErr)
 						if healErr != nil {
 							mrfh.On("NewSentinelMonitor", s, master, rf).Once().Return(healErr)
-							mrfc.On("GetSentinelFailover", mock.Anything).Maybe().Return(redis.SentinelFailover{}, nil)
+							mrfc.On("GetSentinelFailover", mock.Anything, mock.Anything).Maybe().Return(redis.SentinelFailover{}, nil)
 						}
 					case "sentinels", "replicas":
 						check := "CheckSentinelNumberInMemory"
@@ -1751,8 +1751,8 @@ func TestCheckAndHealSkipsUnreachableSentinel(t *testing.T) {
 						}
 						mrfc.On(check, s, rf).Once().Return(checkErr)
 						if healErr != nil {
-							mrfh.On("RestoreSentinel", s).Once().Return(healErr)
-							mrfc.On("GetSentinelFailover", mock.Anything).Maybe().Return(redis.SentinelFailover{}, nil)
+							mrfh.On("RestoreSentinel", s, mock.Anything).Once().Return(healErr)
+							mrfc.On("GetSentinelFailover", mock.Anything, mock.Anything).Maybe().Return(redis.SentinelFailover{}, nil)
 						}
 					case "config":
 						mrfh.On("SetSentinelCustomConfig", s, rf).Once().Return(healErr)
@@ -1811,10 +1811,10 @@ func TestCheckAndHealNoResetAfterNewMonitor(t *testing.T) {
 		mrfc.On("GetRedisesMasterPod", rf).Once().Return(master, nil)
 		mrfc.On("GetRedisRevisionHash", master, rf).Once().Return("1", nil)
 		mrfc.On("GetSentinelsIPs", rf).Once().Return([]string{sentinel}, nil)
-		mrfc.On("CheckSentinelMonitor", sentinel, master, port).Once().Return(monitorErr)
+		mrfc.On("CheckSentinelMonitor", sentinel, mock.Anything, master, port).Once().Return(monitorErr)
 		if monitorErr != nil {
 			mrfh.On("NewSentinelMonitor", sentinel, master, rf).Once().Return(nil)
-			mrfc.On("GetSentinelFailover", mock.Anything).Maybe().Return(redis.SentinelFailover{}, nil)
+			mrfc.On("GetSentinelFailover", mock.Anything, mock.Anything).Maybe().Return(redis.SentinelFailover{}, nil)
 		}
 		mrfc.On("CheckSentinelNumberInMemory", sentinel, rf).Once().Return(errors.New("mismatch"))
 		mrfc.On("CheckSentinelSlavesNumberInMemory", sentinel, rf).Once().Return(errors.New("mismatch"))
@@ -1823,7 +1823,7 @@ func TestCheckAndHealNoResetAfterNewMonitor(t *testing.T) {
 		require.NoError(t, handler.CheckAndHeal(rf), "reconcile %d", reconcile)
 		mrfc.AssertExpectations(t)
 	}
-	mrfh.AssertNotCalled(t, "RestoreSentinel", mock.Anything)
+	mrfh.AssertNotCalled(t, "RestoreSentinel", mock.Anything, mock.Anything)
 }
 
 // TestCheckAndHealBootstrapModeErrorBranches exercises early-return error
@@ -1957,9 +1957,9 @@ func TestCheckAndHealBootstrapModeErrorBranches(t *testing.T) {
 				mrfh.On("SetExternalMasterOnAll", bootstrapMaster, bootstrapMasterPort, rf).Once().Return(nil)
 				mrfc.On("IsSentinelRunning", rf).Once().Return(true)
 				mrfc.On("GetSentinelsIPs", rf).Once().Return([]string{sentinel}, nil)
-				mrfc.On("CheckSentinelMonitor", sentinel, bootstrapMaster, bootstrapMasterPort).Once().Return(errors.New("mon err"))
+				mrfc.On("CheckSentinelMonitor", sentinel, mock.Anything, bootstrapMaster, bootstrapMasterPort).Once().Return(errors.New("mon err"))
 				mrfh.On("NewSentinelMonitorWithPort", sentinel, bootstrapMaster, bootstrapMasterPort, rf).Once().Return(errors.New("new monitor err"))
-				mrfc.On("GetSentinelFailover", mock.Anything).Maybe().Return(redis.SentinelFailover{}, nil)
+				mrfc.On("GetSentinelFailover", mock.Anything, mock.Anything).Maybe().Return(redis.SentinelFailover{}, nil)
 			},
 			wantErr:     true,
 			wantState:   v1.NotHealthyState,
@@ -1975,11 +1975,11 @@ func TestCheckAndHealBootstrapModeErrorBranches(t *testing.T) {
 				mrfh.On("SetExternalMasterOnAll", bootstrapMaster, bootstrapMasterPort, rf).Once().Return(nil)
 				mrfc.On("IsSentinelRunning", rf).Once().Return(true)
 				mrfc.On("GetSentinelsIPs", rf).Once().Return([]string{sentinel, other, healthy}, nil)
-				mrfc.On("CheckSentinelMonitor", sentinel, bootstrapMaster, bootstrapMasterPort).Once().Return(errors.New("mon err"))
+				mrfc.On("CheckSentinelMonitor", sentinel, mock.Anything, bootstrapMaster, bootstrapMasterPort).Once().Return(errors.New("mon err"))
 				mrfh.On("NewSentinelMonitorWithPort", sentinel, bootstrapMaster, bootstrapMasterPort, rf).Once().Return(errors.New("dial tcp: i/o timeout"))
-				mrfc.On("GetSentinelFailover", mock.Anything).Maybe().Return(redis.SentinelFailover{}, nil)
-				mrfc.On("CheckSentinelMonitor", other, bootstrapMaster, bootstrapMasterPort).Once().Return(errors.New("dial tcp: i/o timeout"))
-				mrfc.On("CheckSentinelMonitor", healthy, bootstrapMaster, bootstrapMasterPort).Once().Return(nil)
+				mrfc.On("GetSentinelFailover", mock.Anything, mock.Anything).Maybe().Return(redis.SentinelFailover{}, nil)
+				mrfc.On("CheckSentinelMonitor", other, mock.Anything, bootstrapMaster, bootstrapMasterPort).Once().Return(errors.New("dial tcp: i/o timeout"))
+				mrfc.On("CheckSentinelMonitor", healthy, mock.Anything, bootstrapMaster, bootstrapMasterPort).Once().Return(nil)
 				mrfc.On("CheckSentinelNumberInMemory", healthy, rf).Once().Return(nil)
 				mrfc.On("CheckSentinelSlavesNumberInMemory", healthy, rf).Once().Return(nil)
 				mrfh.On("SetSentinelCustomConfig", healthy, rf).Once().Return(nil)
@@ -1998,9 +1998,9 @@ func TestCheckAndHealBootstrapModeErrorBranches(t *testing.T) {
 				mrfh.On("SetExternalMasterOnAll", bootstrapMaster, bootstrapMasterPort, rf).Once().Return(nil)
 				mrfc.On("IsSentinelRunning", rf).Once().Return(true)
 				mrfc.On("GetSentinelsIPs", rf).Once().Return([]string{sentinel}, nil)
-				mrfc.On("CheckSentinelMonitor", sentinel, bootstrapMaster, bootstrapMasterPort).Once().Return(errors.New("mon err"))
+				mrfc.On("CheckSentinelMonitor", sentinel, mock.Anything, bootstrapMaster, bootstrapMasterPort).Once().Return(errors.New("mon err"))
 				mrfh.On("NewSentinelMonitorWithPort", sentinel, bootstrapMaster, bootstrapMasterPort, rf).Once().Return(nil)
-				mrfc.On("GetSentinelFailover", mock.Anything).Maybe().Return(redis.SentinelFailover{}, nil)
+				mrfc.On("GetSentinelFailover", mock.Anything, mock.Anything).Maybe().Return(redis.SentinelFailover{}, nil)
 				mrfc.On("CheckSentinelNumberInMemory", sentinel, rf).Once().Return(errors.New("mismatch"))
 				mrfc.On("CheckSentinelSlavesNumberInMemory", sentinel, rf).Once().Return(errors.New("mismatch"))
 				mrfh.On("SetSentinelCustomConfig", sentinel, rf).Once().Return(nil)
@@ -3495,7 +3495,7 @@ func TestSentinelModeDoesNotHealSentinelsWhileTheMasterStops(t *testing.T) {
 			mrfc.On("GetRedisRevisionHash", master, rf).Once().Run(func(mock.Arguments) { rolloutDone = true }).Return("1", nil)
 			if test.wantHeal {
 				mrfc.On("GetSentinelsIPs", rf).Once().Return([]string{sentinel}, nil)
-				mrfc.On("CheckSentinelMonitor", sentinel, master, port).Once().Return(nil)
+				mrfc.On("CheckSentinelMonitor", sentinel, mock.Anything, master, port).Once().Return(nil)
 				mrfc.On("CheckSentinelNumberInMemory", sentinel, rf).Once().Return(nil)
 				mrfc.On("CheckSentinelSlavesNumberInMemory", sentinel, rf).Once().Return(nil)
 				mrfh.On("SetSentinelCustomConfig", sentinel, rf).Once().Return(nil)
@@ -3513,7 +3513,7 @@ func TestSentinelModeDoesNotHealSentinelsWhileTheMasterStops(t *testing.T) {
 			assert.Equal(test.wantStatus.Message, rf.Status.Message)
 			if !test.wantHeal {
 				mrfc.AssertNotCalled(t, "GetSentinelsIPs", mock.Anything)
-				mrfh.AssertNotCalled(t, "RestoreSentinel", mock.Anything)
+				mrfh.AssertNotCalled(t, "RestoreSentinel", mock.Anything, mock.Anything)
 			}
 			mrfc.AssertExpectations(t)
 			mrfh.AssertExpectations(t)

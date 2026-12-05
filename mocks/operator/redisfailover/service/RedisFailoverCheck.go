@@ -126,14 +126,14 @@ func (_m *RedisFailoverCheck) CheckRedisSlavesReady(slaveIP string, rFailover *v
 	return r0, r1
 }
 
-// CheckSentinelMonitor provides a mock function with given fields: sentinel, monitor
-func (_m *RedisFailoverCheck) CheckSentinelMonitor(sentinel string, monitor ...string) error {
+// CheckSentinelMonitor provides a mock function with given fields: sentinel, rFailover, monitor
+func (_m *RedisFailoverCheck) CheckSentinelMonitor(sentinel string, rFailover *v1.RedisFailover, monitor ...string) error {
 	_va := make([]interface{}, len(monitor))
 	for _i := range monitor {
 		_va[_i] = monitor[_i]
 	}
 	var _ca []interface{}
-	_ca = append(_ca, sentinel)
+	_ca = append(_ca, sentinel, rFailover)
 	_ca = append(_ca, _va...)
 	ret := _m.Called(_ca...)
 
@@ -142,8 +142,8 @@ func (_m *RedisFailoverCheck) CheckSentinelMonitor(sentinel string, monitor ...s
 	}
 
 	var r0 error
-	if rf, ok := ret.Get(0).(func(string, ...string) error); ok {
-		r0 = rf(sentinel, monitor...)
+	if rf, ok := ret.Get(0).(func(string, *v1.RedisFailover, ...string) error); ok {
+		r0 = rf(sentinel, rFailover, monitor...)
 	} else {
 		r0 = ret.Error(0)
 	}
@@ -551,9 +551,9 @@ func (_m *RedisFailoverCheck) GetReplicaReplicationOffsets(rFailover *v1.RedisFa
 	return r0, r1
 }
 
-// GetSentinelFailover provides a mock function with given fields: sentinel
-func (_m *RedisFailoverCheck) GetSentinelFailover(sentinel string) (redis.SentinelFailover, error) {
-	ret := _m.Called(sentinel)
+// GetSentinelFailover provides a mock function with given fields: sentinel, rFailover
+func (_m *RedisFailoverCheck) GetSentinelFailover(sentinel string, rFailover *v1.RedisFailover) (redis.SentinelFailover, error) {
+	ret := _m.Called(sentinel, rFailover)
 
 	if len(ret) == 0 {
 		panic("no return value specified for GetSentinelFailover")
@@ -561,17 +561,17 @@ func (_m *RedisFailoverCheck) GetSentinelFailover(sentinel string) (redis.Sentin
 
 	var r0 redis.SentinelFailover
 	var r1 error
-	if rf, ok := ret.Get(0).(func(string) (redis.SentinelFailover, error)); ok {
-		return rf(sentinel)
+	if rf, ok := ret.Get(0).(func(string, *v1.RedisFailover) (redis.SentinelFailover, error)); ok {
+		return rf(sentinel, rFailover)
 	}
-	if rf, ok := ret.Get(0).(func(string) redis.SentinelFailover); ok {
-		r0 = rf(sentinel)
+	if rf, ok := ret.Get(0).(func(string, *v1.RedisFailover) redis.SentinelFailover); ok {
+		r0 = rf(sentinel, rFailover)
 	} else {
 		r0 = ret.Get(0).(redis.SentinelFailover)
 	}
 
-	if rf, ok := ret.Get(1).(func(string) error); ok {
-		r1 = rf(sentinel)
+	if rf, ok := ret.Get(1).(func(string, *v1.RedisFailover) error); ok {
+		r1 = rf(sentinel, rFailover)
 	} else {
 		r1 = ret.Error(1)
 	}

@@ -167,7 +167,7 @@ func (r *RedisFailoverHandler) readSentinelTimeouts(rf *redisfailoverv1.RedisFai
 		if pod.Status.Phase != corev1.PodRunning || pod.DeletionTimestamp != nil || wait.known[pod.UID] {
 			continue
 		}
-		f, err := r.rfChecker.GetSentinelFailover(sip)
+		f, err := r.rfChecker.GetSentinelFailover(sip, rf)
 		if err != nil {
 			logger.Debugf("Sentinel %s did not give its timeouts, so the operator reads them again in the next check: %v", sip, err)
 			continue

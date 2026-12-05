@@ -50,10 +50,10 @@ func TestSentinelCountErrors(t *testing.T) {
 			rec.On("RecordRedisOperation", metrics.KIND_SENTINEL, target, metrics.GET_NUM_REDIS_SLAVES_IN_MEM, metrics.FAIL, tc.reason).Once()
 			c := New(rec)
 
-			n, err := c.GetNumberSentinelsInMemory(target)
+			n, err := c.GetNumberSentinelsInMemory(target, "")
 			require.EqualError(t, err, tc.sentinelErr)
 			assert.Zero(t, n)
-			n, err = c.GetNumberSentinelSlavesInMemory(target)
+			n, err = c.GetNumberSentinelSlavesInMemory(target, "")
 			require.EqualError(t, err, tc.slavesErr)
 			assert.Zero(t, n)
 			rec.AssertExpectations(t)
@@ -68,10 +68,10 @@ func TestSentinelCountReadsEachField(t *testing.T) {
 		"master0:name=mymaster,status=ok,address=10.0.0.1:6379,slaves=2,sentinels=5\r\n")
 	c := newTestClient()
 
-	n, err := c.GetNumberSentinelsInMemory(target)
+	n, err := c.GetNumberSentinelsInMemory(target, "")
 	require.NoError(t, err)
 	assert.EqualValues(t, 5, n)
-	n, err = c.GetNumberSentinelSlavesInMemory(target)
+	n, err = c.GetNumberSentinelSlavesInMemory(target, "")
 	require.NoError(t, err)
 	assert.EqualValues(t, 2, n)
 }

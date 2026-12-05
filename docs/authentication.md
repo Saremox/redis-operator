@@ -57,3 +57,39 @@ To recover from a removal of `auth.secretPath`:
 The operator reads the password from the Secret and gives it to `redis-server` with `--requirepass` and `--masterauth` from an environment variable.
 The password is **not** in the Redis ConfigMap, so it is never visible as plain text in a ConfigMap or in the pod spec. The operator also keeps it in the Secret `rfr-auth-applied-<NAME>`.
 A custom `redis.command` must pass these flags itself.
+
+## Sentinel authentication
+
+Without a Sentinel password, each pod that reaches port `26379` can send `SENTINEL FAILOVER`, `SENTINEL SET` or `SENTINEL REMOVE`. To set a password on the Sentinel port:
+
+1. Create a Secret with a `password` key. It can be the Secret of `auth.secretPath`, but a separate password lets you give clients access to Redis without access to the Sentinels.
+
+   ```
+   echo -n "sentinel-pass" > password
+   kubectl create secret generic sentinel-auth --from-file=password
+   ```
+
+2. Set `sentinel.auth.secretPath` to the name of the Secret:
+
+   ```yaml
+   spec:
+     sentinel:
+       enabled: true
+       auth:
+         secretPath: sentinel-auth
+   ```
+
+The init container of each Sentinel pod writes the password as `requirepass` into the copy of `sentinel.conf` in the pod. The password is not in the ConfigMap, in the pod spec or on the command line of `redis-server`. A Sentinel also sends its `requirepass` to the other Sentinels, so all the Sentinels of a RedisFailover need the same password. The password cannot contain a line break.
+
+These parts of the operator send the password:
+
+- The operator, for each command to a Sentinel.
+- The default probes of the Sentinel container, through `REDISCLI_AUTH`. A custom probe or startup script that uses `redis-cli` also gets it.
+- The Sentinel exporter, through `REDIS_PASSWORD`, unless `sentinel.exporter.env` sets `REDIS_PASSWORD`.
+- The shutdown script of the Redis pods, which asks the Sentinels for a failover. It reads the password from a Secret volume at `/sentinel-auth/password`. The kubelet updates this file after a change of the Secret, so a new password does not restart the Redis pods.
+
+Clients that ask the Sentinels for the master must send the password. Update them in the same change window: a client without the password fails when its Sentinel restarts with one.
+
+When you set, change or remove the password, the Sentinel pods restart, as for each change of their pod template. A Sentinel reads `requirepass` only at start. The Sentinel pod template has a checksum of the password, so a change of the Secret also restarts them. During the restart, a Sentinel without the new password cannot send commands to a Sentinel with it. Do not start a planned failover until all the Sentinel pods run again. When you set or remove `sentinel.auth.secretPath`, the Redis pods also restart, because their pod template gets or loses the Secret volume.
+
+While the Sentinels restart, the operator can reach a Sentinel that has no password yet: it ignores the error of a refused `AUTH`. A Sentinel that still has the previous password refuses the operator until it restarts. The operator then logs `NOAUTH` or `WRONGPASS` errors for that Sentinel.

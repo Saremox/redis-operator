@@ -160,13 +160,13 @@ The author of a RedisFailover controls the pods that the operator creates: conta
 
 A RedisFailover in the operator namespace can use the service account of the operator. Install the operator in its own namespace. With Helm, use the options `--namespace` and `--create-namespace`.
 
-Redis and Sentinel do not use TLS. Sentinel has no password. Redis has no password without `auth.secretPath`. Use a NetworkPolicy to limit access to the Redis and Sentinel ports. Allow only your monitoring system to reach the exporter port.
+Redis and Sentinel do not use TLS. Sentinel has no password without `sentinel.auth.secretPath`, so each pod that reaches the Sentinel port can send `SENTINEL FAILOVER` or `SENTINEL SET`. Redis has no password without `auth.secretPath`. See [Authentication](authentication.md#sentinel-authentication). Use a NetworkPolicy to limit access to the Redis and Sentinel ports. Allow only your monitoring system to reach the exporter port.
 
 ### NetworkPolicy
 
 We recommend NetworkPolicy rules for ingress and egress that isolate each RedisFailover from the other RedisFailovers and from other workloads. This is a best practice, not a guarantee. The owner of this project runs such rules in production, with strong isolation between the namespaces and in each namespace.
 
-The Sentinel port has no password, and all RedisFailovers use the master name `mymaster`. Thus the Sentinels of two RedisFailovers can merge when a pod gets an IP that the Sentinels of the other RedisFailover still know. A merged group can promote the wrong pods, and the pods can lose acknowledged writes. With equal Redis passwords, a Redis pod can replicate from the other RedisFailover and lose all its data. NetworkPolicy rules block the hello messages between the groups.
+The Sentinel port has no password, and all RedisFailovers use the master name `mymaster`. Thus the Sentinels of two RedisFailovers can merge when a pod gets an IP that the Sentinels of the other RedisFailover still know. A merged group can promote the wrong pods, and the pods can lose acknowledged writes. With equal Redis passwords, a Redis pod can replicate from the other RedisFailover and lose all its data. NetworkPolicy rules block the hello messages between the groups. A different `sentinel.auth.secretPath` password for each RedisFailover also helps. A Sentinel refuses the commands of a Sentinel with another password. Thus the groups do not vote in the failovers of each other.
 
 The checks of the operator make the time for a merge shorter and report a merge, but they do not remove the hazard. See [Sentinel mode](logic.md#sentinel-mode). A master name for each RedisFailover is the planned complete fix.
 

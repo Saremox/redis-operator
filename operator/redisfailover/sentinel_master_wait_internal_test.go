@@ -228,12 +228,12 @@ func (st *sentinelMasterTest) run(t *testing.T, s smReconcile) smResult {
 	}
 	k.On("GetSentinelPods", rf.Namespace, rfservice.GetSentinelName(rf)).Maybe().Return(sentinelPods, nil)
 	for _, sip := range smSentinels {
-		c.On("CheckSentinelMonitor", sip, s.master, mock.Anything).Maybe().Return(errors.New("sentinel monitoring another master"))
+		c.On("CheckSentinelMonitor", sip, mock.Anything, s.master, mock.Anything).Maybe().Return(errors.New("sentinel monitoring another master"))
 		reply := smLive{f: live, err: s.liveErr}
 		if l, ok := s.lives[sip]; ok {
 			reply = l
 		}
-		c.On("GetSentinelFailover", sip).Maybe().Return(reply.f, reply.err)
+		c.On("GetSentinelFailover", sip, mock.Anything).Maybe().Return(reply.f, reply.err)
 		h.On("NewSentinelMonitor", sip, s.master, rf).Maybe().Return(nil)
 		c.On("CheckSentinelNumberInMemory", sip, rf).Maybe().Return(nil)
 		c.On("CheckSentinelSlavesNumberInMemory", sip, rf).Maybe().Return(nil)

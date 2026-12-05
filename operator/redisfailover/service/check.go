@@ -25,8 +25,8 @@ type RedisFailoverCheck interface {
 	CheckSentinelQuorum(rFailover *redisfailoverv1.RedisFailover) (int, error)
 	CheckIfMasterLocalhost(rFailover *redisfailoverv1.RedisFailover) (bool, error)
 	CheckSentinelsCannotFailover(rFailover *redisfailoverv1.RedisFailover) (bool, error)
-	CheckSentinelMonitor(sentinel string, monitor ...string) error
-	GetSentinelFailover(sentinel string) (redis.SentinelFailover, error)
+	CheckSentinelMonitor(sentinel string, rFailover *redisfailoverv1.RedisFailover, monitor ...string) error
+	GetSentinelFailover(sentinel string, rFailover *redisfailoverv1.RedisFailover) (redis.SentinelFailover, error)
 	GetSentinelMasterIPs(rFailover *redisfailoverv1.RedisFailover) ([]string, error)
 	GetUnknownSentinelAddrs(rFailover *redisfailoverv1.RedisFailover) (SentinelAddrs, error)
 	GetMasterIP(rFailover *redisfailoverv1.RedisFailover) (string, error)
