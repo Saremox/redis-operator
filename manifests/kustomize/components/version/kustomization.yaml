@@ -3,8 +3,8 @@ kind: Component
 
 labels:
   - pairs:
-      app.kubernetes.io/version: "4.3.0-rc1"
+      app.kubernetes.io/version: "4.3.0-rc2"
 
 images:
   - name: ghcr.io/saremox/redis-operator
-    newTag: "4.3.0-rc1"
+    newTag: "4.3.0-rc2"
