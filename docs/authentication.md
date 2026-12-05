@@ -54,7 +54,7 @@ To recover from a removal of `auth.secretPath`:
 2. Wait until the RedisFailover is healthy.
 3. Remove `auth.secretPath` again.
 
-The Redis container gets the password from the Secret in the environment variable `REDIS_PASSWORD`. The instance manager writes `requirepass` and `masterauth` to `/redis-auth/auth.conf`, and `redis-server` includes this file. The file is on a tmpfs volume, so the password is not on a disk. The password is not in the Redis ConfigMap, in the pod spec or on the command line of `redis-server`, so `ps` in the pod does not show it. The operator also keeps it in the Secret `rfr-auth-applied-<NAME>`.
+The Redis container gets the password from the Secret in the environment variable `REDIS_PASSWORD`. The instance manager writes `requirepass` and `masterauth` to `/redis-auth/auth.conf`, and `redis-server` includes this file. The file is on a tmpfs volume, so the password is not on a disk. The password is not in the Redis ConfigMap or in the pod spec. It is also not on the command line of `redis-server`, which each process in the pod can read. The operator also keeps it in the Secret `rfr-auth-applied-<NAME>`.
 A custom `redis.command` must pass `--requirepass` and `--masterauth` itself.
 
 ## ACL users
