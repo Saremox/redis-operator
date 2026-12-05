@@ -32,7 +32,7 @@ To change it, set `redis.podDisruptionBudgetMinAvailable` or `sentinel.podDisrup
 
 ## Sentinel workload
 
-By default, the Sentinel pods run in the `Deployment` `rfs-<NAME>`. With `sentinel.workload: StatefulSet`, they run in the `StatefulSet` `rfs-<NAME>`. The headless Service `rfs-h-<NAME>` then gives each Sentinel pod the DNS name `<pod>.rfs-h-<NAME>.<namespace>.svc`. A `Deployment` gives a pod no stable name.
+The field `sentinel.workload` is new in 4.4.0. By default, the Sentinel pods run in the `Deployment` `rfs-<NAME>`. With `sentinel.workload: StatefulSet`, they run in the `StatefulSet` `rfs-<NAME>`. The headless Service `rfs-h-<NAME>` then gives each Sentinel pod the DNS name `<pod>.rfs-h-<NAME>.<namespace>.svc`. A `Deployment` gives a pod no stable name.
 
 ```yaml
 spec:
