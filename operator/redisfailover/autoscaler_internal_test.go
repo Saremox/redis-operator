@@ -705,13 +705,15 @@ func TestAutoscalingStatusCarryOver(t *testing.T) {
 	t.Run("unchanged status", func(t *testing.T) {
 		at := newAutoscaleTest(t, "")
 		at.rf.Status.Autoscaling = observed
-		observedStatus := at.rf.Status
-		updateStatus(context.Background(), at.mk, at.rf, observedStatus)
+		at.rf.Status.State = redisfailoverv1.HealthyState
+		setConditions(at.rf, at.rf.Status, false)
+		observedStatus := *at.rf.Status.DeepCopy()
+		at.h.updateStatus(context.Background(), at.rf, observedStatus)
 		at.mk.AssertNotCalled(t, "UpdateRedisFailoverStatus", mock.Anything, mock.Anything, mock.Anything, mock.Anything)
 
 		at.mk.On("UpdateRedisFailoverStatus", mock.Anything, "testns", at.rf, mock.Anything).Once().Return()
 		at.rf.Status.Autoscaling.HighWindows = 2
-		updateStatus(context.Background(), at.mk, at.rf, observedStatus)
+		at.h.updateStatus(context.Background(), at.rf, observedStatus)
 		at.mk.AssertExpectations(t)
 	})
 }

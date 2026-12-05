@@ -9,6 +9,8 @@ import (
 	"strings"
 	"time"
 
+	corev1 "k8s.io/api/core/v1"
+
 	redisfailoverv1 "github.com/saremox/redis-operator/api/redisfailover/v1"
 	"github.com/saremox/redis-operator/log"
 	"github.com/saremox/redis-operator/metrics"
@@ -387,6 +389,7 @@ func (r *RedisFailoverHandler) restoreSentinel(rf *redisfailoverv1.RedisFailover
 		return false, nil
 	}
 	heal.logger.Warningf("Sentinel %s %s. resetting", sip, problem)
+	r.event(rf, corev1.EventTypeWarning, eventSentinelReset, fmt.Sprintf("Sentinel %s %s, so the operator resets it", sip, problem))
 	if err := r.rfHealer.RestoreSentinel(sip); err != nil {
 		if heal.skip(sip, err) {
 			return false, nil

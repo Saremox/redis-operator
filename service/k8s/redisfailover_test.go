@@ -259,3 +259,33 @@ func TestRedisFailoverServicePatchRedisFailoverFinalizers(t *testing.T) {
 		assert.Error(t, err)
 	})
 }
+
+// A merge patch replaces a list as a whole, so the patch carries all the
+// conditions, and an empty list removes the old ones.
+func TestRedisFailoverServiceUpdateRedisFailoverStatusConditions(t *testing.T) {
+	ready := metav1.Condition{Type: redisfailoverv1.ConditionReady, Status: metav1.ConditionTrue, Reason: redisfailoverv1.ReasonHealthy, LastTransitionTime: metav1.Unix(1, 0), ObservedGeneration: 3}
+	paused := metav1.Condition{Type: redisfailoverv1.ConditionReconciliationPaused, Status: metav1.ConditionTrue, Reason: redisfailoverv1.ReasonSkipReconcile, LastTransitionTime: metav1.Unix(1, 0)}
+	stored := &redisfailoverv1.RedisFailover{
+		ObjectMeta: metav1.ObjectMeta{Name: "rf1", Namespace: "testns"},
+		Status:     redisfailoverv1.RedisFailoverStatus{State: redisfailoverv1.HealthyState, ObservedGeneration: 2, Conditions: []metav1.Condition{ready, paused}},
+	}
+	crdcli := redisfailoverfake.NewSimpleClientset(stored)
+	service := k8s.NewRedisFailoverService(crdcli, log.Dummy, metrics.Dummy)
+
+	rf := stored.DeepCopy()
+	rf.Status.ObservedGeneration = 3
+	rf.Status.Conditions = []metav1.Condition{ready}
+	service.UpdateRedisFailoverStatus(context.TODO(), "testns", rf, metav1.PatchOptions{})
+	got, err := crdcli.DatabasesV1().RedisFailovers("testns").Get(context.TODO(), "rf1", metav1.GetOptions{})
+	require.NoError(t, err)
+	assert.Equal(t, int64(3), got.Status.ObservedGeneration)
+	assert.Equal(t, []metav1.Condition{ready}, got.Status.Conditions)
+
+	rf.Status.ObservedGeneration = 0
+	rf.Status.Conditions = nil
+	service.UpdateRedisFailoverStatus(context.TODO(), "testns", rf, metav1.PatchOptions{})
+	got, err = crdcli.DatabasesV1().RedisFailovers("testns").Get(context.TODO(), "rf1", metav1.GetOptions{})
+	require.NoError(t, err)
+	assert.Zero(t, got.Status.ObservedGeneration)
+	assert.Empty(t, got.Status.Conditions)
+}

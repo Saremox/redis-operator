@@ -12,6 +12,7 @@ import (
 	corev1 "k8s.io/api/core/v1"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	"k8s.io/client-go/tools/record"
 
 	redisfailoverv1 "github.com/saremox/redis-operator/api/redisfailover/v1"
 	"github.com/saremox/redis-operator/log"
@@ -77,6 +78,8 @@ func mockAppliedSecret(ms *mK8SService.Services) map[string]*corev1.Secret {
 func TestApplyPasswordRemembersAcceptedPassword(t *testing.T) {
 	password := "v1"
 	handler, rf, mrfh := newPasswordTestHandler(&password)
+	recorder := record.NewFakeRecorder(10)
+	handler.events = recorder
 
 	// With none known, the password every running pod accepts is remembered,
 	// and the Sentinels are retried until every one has it.
@@ -105,6 +108,9 @@ func TestApplyPasswordRemembersAcceptedPassword(t *testing.T) {
 	mrfh.AssertExpectations(t)
 	mrfh.AssertNumberOfCalls(t, "ApplyPassword", 4)
 	mrfh.AssertNumberOfCalls(t, "ApplySentinelPassword", 3)
+	// Only the change to v2 gives an Event, when the last pod has it.
+	require.Len(t, recorder.Events, 1)
+	assert.Equal(t, "Normal PasswordApplied all Redis pods use the new password of the auth secret", <-recorder.Events)
 }
 
 // newPendingPodPasswordHandler returns a handler with the real healer, one
