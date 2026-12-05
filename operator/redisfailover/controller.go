@@ -138,10 +138,16 @@ const authSecretIndex = "authSecret"
 
 func authSecretKey(obj any) ([]string, error) {
 	rf, ok := obj.(*redisfailoverv1.RedisFailover)
-	if !ok || rf.Spec.Auth.SecretPath == "" {
+	if !ok {
 		return nil, nil
 	}
-	return []string{rf.Namespace + "/" + rf.Spec.Auth.SecretPath}, nil
+	var keys []string
+	for _, name := range []string{rf.Spec.Auth.SecretPath, rf.Spec.Auth.ACLSecretPath} {
+		if name != "" {
+			keys = append(keys, rf.Namespace+"/"+name)
+		}
+	}
+	return keys, nil
 }
 
 func rfKey(obj any) (string, bool) {

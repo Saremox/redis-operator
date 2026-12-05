@@ -3,6 +3,7 @@ package run
 import (
 	"context"
 	"errors"
+	"fmt"
 	"io/fs"
 	"net"
 	"os"
@@ -228,6 +229,8 @@ func TestRunProcessLoopIgnoresExitErrorAfterCancel(t *testing.T) {
 	require.NoError(t, err)
 }
 
+// TestRunProcessLoopPassesPasswordAsArguments covers a pod template without
+// --auth-file.
 func TestRunProcessLoopPassesPasswordAsArguments(t *testing.T) {
 	argsFile := filepath.Join(t.TempDir(), "args")
 	useStandIn(t, writeScript(t, "printf '%s\\n' \"$@\" > "+argsFile+"\n"))
@@ -242,6 +245,81 @@ func TestRunProcessLoopPassesPasswordAsArguments(t *testing.T) {
 	args, err := os.ReadFile(argsFile)
 	require.NoError(t, err)
 	assert.Equal(t, "--requirepass\ns3cret\n--masterauth\ns3cret\n", string(args))
+}
+
+func TestRedisServerArgs(t *testing.T) {
+	tests := []struct {
+		name     string
+		password string
+		users    string
+		wantConf string
+		wantErr  string
+	}{
+		{name: "no auth"},
+		{name: "password", password: "s3cret", wantConf: "requirepass \"s3cret\"\nmasterauth \"s3cret\"\n"},
+		{name: "users without a final newline", password: "pw", users: "user app on >x +@read", wantConf: "user app on >x +@read\nrequirepass \"pw\"\nmasterauth \"pw\"\n"},
+		{name: "reserved user", password: "pw", users: "user default on nopass\n", wantErr: "user default itself"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			dir := t.TempDir()
+			prevConf, prevAuth, prevACL := redisConf, authFile, aclFile
+			t.Cleanup(func() { redisConf, authFile, aclFile = prevConf, prevAuth, prevACL })
+			redisConf, authFile, aclFile = "/redis/redis.conf", filepath.Join(dir, "auth.conf"), ""
+			if tt.users != "" {
+				aclFile = filepath.Join(dir, "users.acl")
+				require.NoError(t, os.WriteFile(aclFile, []byte(tt.users), 0o600))
+			}
+			t.Setenv("REDIS_PASSWORD", tt.password)
+
+			args, err := redisServerArgs()
+
+			if tt.wantErr != "" {
+				require.ErrorContains(t, err, tt.wantErr)
+				return
+			}
+			require.NoError(t, err)
+			if tt.wantConf == "" {
+				assert.Equal(t, []string{redisConf}, args)
+				assert.NoFileExists(t, authFile)
+				return
+			}
+			assert.Equal(t, []string{redisConf, "--include", authFile}, args)
+			conf, err := os.ReadFile(authFile)
+			require.NoError(t, err)
+			assert.Equal(t, tt.wantConf, string(conf))
+		})
+	}
+}
+
+// TestRedisQuoteRoundTrip checks that redis-server reads each quoted
+// password back unchanged.
+func TestRedisQuoteRoundTrip(t *testing.T) {
+	if _, err := exec.LookPath("redis-server"); err != nil {
+		t.Skip("redis-server not installed")
+	}
+	for _, password := range []string{`with "quotes" and \back\slash`, "new\nline\r\nrequirepass x", "tab\tand ünïcode", `\x41`} {
+		dir := t.TempDir()
+		conf, sock := filepath.Join(dir, "auth.conf"), filepath.Join(dir, "redis.sock")
+		require.NoError(t, os.WriteFile(conf, []byte("requirepass "+redisQuote(password)+"\n"), 0o600))
+		cmd := exec.Command("redis-server", "--port", "0", "--unixsocket", sock, "--save", "", "--dir", dir, "--include", conf)
+		require.NoError(t, cmd.Start())
+		t.Cleanup(func() { _ = cmd.Process.Kill(); _ = cmd.Wait() })
+
+		var conn net.Conn
+		require.Eventually(t, func() bool {
+			var err error
+			conn, err = net.Dial("unix", sock)
+			return err == nil
+		}, 10*time.Second, 10*time.Millisecond)
+		_, err := fmt.Fprintf(conn, "*2\r\n$4\r\nAUTH\r\n$%d\r\n%s\r\n", len(password), password)
+		require.NoError(t, err)
+		reply := make([]byte, 64)
+		n, err := conn.Read(reply)
+		require.NoError(t, err)
+		assert.Equal(t, "+OK\r\n", string(reply[:n]), "password %q", password)
+		_ = conn.Close()
+	}
 }
 
 // TestRunProcessLoopShutsDownOnSignal sends SIGTERM to the test process. The

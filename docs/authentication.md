@@ -54,6 +54,37 @@ To recover from a removal of `auth.secretPath`:
 2. Wait until the RedisFailover is healthy.
 3. Remove `auth.secretPath` again.
 
-The operator reads the password from the Secret and gives it to `redis-server` with `--requirepass` and `--masterauth` from an environment variable.
-The password is **not** in the Redis ConfigMap, so it is never visible as plain text in a ConfigMap or in the pod spec. The operator also keeps it in the Secret `rfr-auth-applied-<NAME>`.
-A custom `redis.command` must pass these flags itself.
+The Redis container gets the password from the Secret in the environment variable `REDIS_PASSWORD`. The instance manager writes `requirepass` and `masterauth` to `/redis-auth/auth.conf`, and `redis-server` includes this file. The file is on a tmpfs volume, so the password is not on a disk. The password is not in the Redis ConfigMap, in the pod spec or on the command line of `redis-server`, so `ps` in the pod does not show it. The operator also keeps it in the Secret `rfr-auth-applied-<NAME>`.
+A custom `redis.command` must pass `--requirepass` and `--masterauth` itself.
+
+## ACL users
+
+You can add Redis ACL users from a Secret. This is off by default.
+
+1. Write one `user` directive for each line in a file with the name `users.acl`. Use a password hash (`#<sha256>`) and not a clear password (`><password>`) where possible:
+
+   ```
+   user app on #<sha256-of-password> ~app:* +@read +@write
+   user readonly on #<sha256-of-password> ~* +@read
+   ```
+
+2. Create a Secret with a `users.acl` key:
+
+   ```
+   kubectl create secret generic redis-acl --from-file=users.acl
+   ```
+
+3. Set `auth.aclSecretPath` to the name of the Secret. `auth.secretPath` is also necessary:
+
+   ```yaml
+   spec:
+     auth:
+       secretPath: redis-auth
+       aclSecretPath: redis-acl
+   ```
+
+The operator, Sentinel and the replication use the user `default` with the `auth.secretPath` password, and the probes use the user `pinger`. Thus the file must not define `default` or `pinger`. The file must contain only `user` directives, empty lines and comments, because Redis reads it as part of its configuration. A user name must not contain quotes or backslashes, and each user must occur only one time.
+
+The operator checks the file before it changes the pods. If the file is not valid, the RedisFailover reports the error and the operator does not restart a pod. The instance manager checks the file again at each start of Redis, because the kubelet updates the mounted Secret without the operator. A pod with a file that is not valid does not start Redis.
+
+Redis reads the users only at start. Thus a change of the Secret restarts the Redis pods one at a time, as a password change does. `ACL SETUSER` and `ACL DELUSER` change only the running Redis, and the next restart loses the change. A custom `redis.command` does not load the users, so validation refuses `auth.aclSecretPath` with a custom command. Validation also refuses an `aclfile` in `redis.customConfig`, because its `ACL LOAD` replaces all users.

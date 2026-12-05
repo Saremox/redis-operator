@@ -1421,9 +1421,8 @@ func TestEnsureRedisConfigMapNoPassword(t *testing.T) {
 // secret's password was embedded in the redis ConfigMap as plaintext
 // masterauth/requirepass directives. That was a real credential-exposure bug
 // (ConfigMaps are not encrypted at rest and are broadly readable) - fixed by
-// passing the password to redis-server via --requirepass/--masterauth
-// command args sourced from the REDIS_PASSWORD env instead (see
-// getRedisCommand and TestRedisConfigMapExcludesPassword /
+// having the instance manager give the password from the REDIS_PASSWORD env
+// to redis-server instead (see instanceManagerCommand and TestRedisConfigMapExcludesPassword /
 // TestRedisCommandUsesEnvAuthWhenSecretConfigured in
 // auth_out_of_configmap_test.go). This now asserts the fixed behavior:
 // EnsureRedisConfigMap no longer needs the password at all, so it must not

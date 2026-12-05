@@ -11,12 +11,14 @@ import (
 	"os"
 	"os/exec"
 	"os/signal"
+	"strings"
 	"sync"
 	"syscall"
 	"time"
 
 	"github.com/spf13/cobra"
 
+	"github.com/saremox/redis-operator/cmd/instance/acl"
 	"github.com/saremox/redis-operator/cmd/instance/rdbclean"
 )
 
@@ -55,6 +57,8 @@ var (
 	healthPort  int
 	redisPort   string
 	maxLinkDown time.Duration
+	authFile    string
+	aclFile     string
 )
 
 func NewCmd() *cobra.Command {
@@ -84,6 +88,8 @@ manager does not restart Redis: when Redis exits, the manager exits too.`,
 	cmd.Flags().StringVar(&redisPort, "redis-port", "6379", "Redis port for health checks")
 	cmd.Flags().DurationVar(&gracefulShutdownTimeout, "shutdown-timeout", 0, "Time after SIGTERM before SIGKILL, 0 leaves the timeout to the kubelet")
 	cmd.Flags().DurationVar(&maxLinkDown, "max-link-down", defaultMaxLinkDown, "How long a replica stays ready after its link to the master dropped")
+	cmd.Flags().StringVar(&authFile, "auth-file", "", "File that receives requirepass, masterauth and the ACL users, for redis-server to include")
+	cmd.Flags().StringVar(&aclFile, "acl-users-file", "", "File with the user directives of the ACL users")
 
 	return cmd
 }
@@ -136,13 +142,12 @@ func runProcessLoop(ctx context.Context, _ context.CancelFunc, reaper *zombieRea
 	signal.Notify(sigChan, syscall.SIGTERM, syscall.SIGINT, syscall.SIGQUIT)
 	defer signal.Stop(sigChan)
 
+	redisArgs, err := redisServerArgs()
+	if err != nil {
+		return err
+	}
+
 	for {
-		// The password is in no ConfigMap, so REDIS_PASSWORD gives
-		// requirepass and masterauth as arguments.
-		redisArgs := []string{redisConf}
-		if pw := os.Getenv("REDIS_PASSWORD"); pw != "" {
-			redisArgs = append(redisArgs, "--requirepass", pw, "--masterauth", pw)
-		}
 		// The reaper reaps Redis, so nothing calls redisCmd.Wait. Thus the
 		// command gets no cancel: CommandContext needs Wait to stop its watch
 		// goroutine, and shutdownRedis already handles ctx cancellation.
@@ -193,6 +198,71 @@ func runProcessLoop(ctx context.Context, _ context.CancelFunc, reaper *zombieRea
 			return nil
 		}
 	}
+}
+
+// redisServerArgs returns the arguments of redis-server. The password is in
+// no ConfigMap, so it comes from REDIS_PASSWORD. It goes into authFile and not
+// into the arguments, because each process in the pod can read the arguments
+// in /proc/<pid>/cmdline.
+func redisServerArgs() ([]string, error) {
+	args := []string{redisConf}
+	password := os.Getenv("REDIS_PASSWORD")
+	var users string
+	if aclFile != "" {
+		content, err := os.ReadFile(aclFile) // #nosec G304 -- the pod spec sets the path.
+		if err != nil {
+			return nil, fmt.Errorf("failed to read the ACL users file: %w", err)
+		}
+		users = string(content)
+		if err := acl.Validate(users); err != nil {
+			return nil, fmt.Errorf("ACL users file %s: %w", aclFile, err)
+		}
+	}
+	if authFile == "" {
+		// The pod template of an operator before 4.4 has no auth file.
+		if password != "" {
+			args = append(args, "--requirepass", password, "--masterauth", password)
+		}
+		return args, nil
+	}
+	if password == "" && users == "" {
+		return args, nil
+	}
+
+	var conf strings.Builder
+	conf.WriteString(users)
+	if users != "" && !strings.HasSuffix(users, "\n") {
+		conf.WriteString("\n")
+	}
+	if password != "" {
+		quoted := redisQuote(password)
+		fmt.Fprintf(&conf, "requirepass %s\nmasterauth %s\n", quoted, quoted)
+	}
+	if err := os.WriteFile(authFile, []byte(conf.String()), 0o600); err != nil {
+		return nil, fmt.Errorf("failed to write the auth file: %w", err)
+	}
+	return append(args, "--include", authFile), nil
+}
+
+// redisQuote quotes s for a Redis configuration file. Redis reads \xHH in a
+// double-quoted string, so a byte that is not printable ASCII, such as a
+// newline, cannot end the directive.
+func redisQuote(s string) string {
+	var b strings.Builder
+	b.WriteByte('"')
+	for i := 0; i < len(s); i++ {
+		switch c := s[i]; {
+		case c == '"' || c == '\\':
+			b.WriteByte('\\')
+			b.WriteByte(c)
+		case c < 0x20 || c > 0x7e:
+			fmt.Fprintf(&b, `\x%02x`, c)
+		default:
+			b.WriteByte(c)
+		}
+	}
+	b.WriteByte('"')
+	return b.String()
 }
 
 // shutdownRedis sends SIGTERM to Redis, and SIGKILL when Redis does not exit

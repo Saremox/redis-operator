@@ -79,7 +79,9 @@
               "--redis-port",
               "6379",
               "--max-link-down",
-              "75s"
+              "75s",
+              "--auth-file",
+              "/redis-auth/auth.conf"
             ],
             "env": [
               {
@@ -183,6 +185,10 @@
               {
                 "mountPath": "/controller",
                 "name": "instance-manager"
+              },
+              {
+                "mountPath": "/redis-auth",
+                "name": "redis-auth"
               }
             ]
           },
@@ -334,6 +340,13 @@
           {
             "emptyDir": {},
             "name": "instance-manager"
+          },
+          {
+            "emptyDir": {
+              "medium": "Memory",
+              "sizeLimit": "1Mi"
+            },
+            "name": "redis-auth"
           }
         ]
       }

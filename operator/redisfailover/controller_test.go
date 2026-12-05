@@ -318,6 +318,11 @@ func TestAuthSecretKey(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, []string{"ns/auth"}, keys)
 
+	rf.Spec.Auth.ACLSecretPath = "acl"
+	keys, err = authSecretKey(rf)
+	require.NoError(t, err)
+	assert.Equal(t, []string{"ns/auth", "ns/acl"}, keys)
+
 	keys, err = authSecretKey(&corev1.Pod{})
 	require.NoError(t, err)
 	assert.Empty(t, keys)

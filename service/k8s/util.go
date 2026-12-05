@@ -137,6 +137,26 @@ func GetRedisPassword(s Services, rf *redisfailoverv1.RedisFailover) (string, er
 	return "", fmt.Errorf("secret \"%s\" does not have a password field", rf.Spec.Auth.SecretPath)
 }
 
+// GetRedisACLUsers returns the users.acl key of the auth.aclSecretPath
+// Secret, or an empty string without auth.aclSecretPath.
+func GetRedisACLUsers(s Services, rf *redisfailoverv1.RedisFailover) (string, error) {
+	if rf.Spec.Auth.ACLSecretPath == "" {
+		return "", nil
+	}
+	secret, err := s.GetSecret(rf.Namespace, rf.Spec.Auth.ACLSecretPath)
+	if err != nil {
+		return "", err
+	}
+	users, ok := secret.Data[RedisACLUsersKey]
+	if !ok {
+		return "", fmt.Errorf("secret %q does not have a %s field", rf.Spec.Auth.ACLSecretPath, RedisACLUsersKey)
+	}
+	return string(users), nil
+}
+
+// RedisACLUsersKey is the key of the auth.aclSecretPath Secret.
+const RedisACLUsersKey = "users.acl"
+
 // marshalPatch returns the JSON of a patch. The code builds each patch from
 // maps and strings, so an error is a bug. The caller must stop, because a
 // request with an empty body would change nothing and report success.
