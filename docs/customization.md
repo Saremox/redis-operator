@@ -40,7 +40,7 @@ By default, the operator starts Redis and Sentinel with this command and the con
 
 To change the command, set `command` in the `redis` or `sentinel` spec. See the [custom command example file](../example/redisfailover/custom-command.yaml).
 
-**Important**: a custom `redis.command` replaces the default command. With `auth.secretPath`, the default command passes `--requirepass "$REDIS_PASSWORD" --masterauth "$REDIS_PASSWORD"` to `redis-server`. The password is not in `redis.conf`, so a custom command must pass these flags itself. Otherwise Redis starts without a password. Kubernetes does not expand `$REDIS_PASSWORD` in a command, so use a shell:
+**Important**: a custom `redis.command` replaces the default command. With `auth.secretPath`, the default command gives the password to `redis-server` in a file on a tmpfs. The password is not in `redis.conf`, so a custom command must pass `--requirepass` and `--masterauth` itself. Otherwise Redis starts without a password. Kubernetes does not expand `$REDIS_PASSWORD` in a command, so use a shell:
 
 ```yaml
 command:

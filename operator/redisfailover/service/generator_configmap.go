@@ -71,8 +71,8 @@ func generateRedisConfigMap(rf *redisfailoverv1.RedisFailover, labels map[string
 	}
 
 	// The password is not in this ConfigMap. Without a custom redis.command,
-	// redis-server gets requirepass and masterauth as arguments from the
-	// REDIS_PASSWORD env var (see getRedisCommand).
+	// the instance manager gives it to redis-server (see
+	// instanceManagerCommand).
 	redisConfigFileContent := tplOutput.String()
 
 	return &corev1.ConfigMap{

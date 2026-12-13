@@ -1,11 +1,14 @@
 package service
 
 import (
+	"fmt"
+
 	"k8s.io/apimachinery/pkg/api/errors"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/util/intstr"
 
 	redisfailoverv1 "github.com/saremox/redis-operator/api/redisfailover/v1"
+	"github.com/saremox/redis-operator/cmd/instance/acl"
 	"github.com/saremox/redis-operator/log"
 	"github.com/saremox/redis-operator/metrics"
 	"github.com/saremox/redis-operator/operator/redisfailover/util"
@@ -159,7 +162,17 @@ func (r *RedisFailoverKubeClient) EnsureRedisStatefulset(rf *redisfailoverv1.Red
 		return err
 	}
 
-	ss := generateRedisStatefulSet(rf, labels, ownerRefs, password)
+	aclUsers, err := k8s.GetRedisACLUsers(r.K8SService, rf)
+	if err != nil {
+		return err
+	}
+	// The pods check the users again at start. This check keeps a bad file
+	// from a restart of the pods.
+	if err := acl.Validate(aclUsers); err != nil {
+		return fmt.Errorf("secret %q: %w", rf.Spec.Auth.ACLSecretPath, err)
+	}
+
+	ss := generateRedisStatefulSet(rf, labels, ownerRefs, password, aclUsers)
 	err = r.K8SService.CreateOrUpdateStatefulSet(rf.Namespace, ss)
 
 	r.setEnsureOperationMetrics(ss.Namespace, ss.Name, "StatefulSet", rf.Name, err)
@@ -169,7 +182,7 @@ func (r *RedisFailoverKubeClient) EnsureRedisStatefulset(rf *redisfailoverv1.Red
 // EnsureRedisConfigMap makes sure the Redis ConfigMap exists.
 func (r *RedisFailoverKubeClient) EnsureRedisConfigMap(rf *redisfailoverv1.RedisFailover, labels map[string]string, ownerRefs []metav1.OwnerReference) error {
 	// The password is not in this ConfigMap. Without a custom redis.command,
-	// redis-server gets it as arguments from the REDIS_PASSWORD env var.
+	// the instance manager gives it to redis-server.
 	cm := generateRedisConfigMap(rf, labels, ownerRefs)
 	err := r.K8SService.CreateOrUpdateConfigMap(rf.Namespace, cm)
 

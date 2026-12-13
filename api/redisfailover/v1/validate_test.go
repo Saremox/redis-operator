@@ -290,3 +290,34 @@ func TestValidateCommandRenames(t *testing.T) {
 		})
 	}
 }
+
+func TestValidateACL(t *testing.T) {
+	tests := []struct {
+		name       string
+		secretPath string
+		command    []string
+		config     []string
+		wantErr    string
+	}{
+		{name: "with password", secretPath: "auth"},
+		{name: "without password", wantErr: "auth.aclSecretPath needs auth.secretPath"},
+		{name: "custom command", secretPath: "auth", command: []string{"redis-server"}, wantErr: "auth.aclSecretPath needs an empty redis.command"},
+		{name: "aclfile", secretPath: "auth", config: []string{"maxmemory-policy allkeys-lru", "ACLFILE /data/users.acl"}, wantErr: "auth.aclSecretPath and an aclfile in redis.customConfig cannot be used together"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			rf := generateRedisFailover("test", nil)
+			rf.Spec.Auth = AuthSettings{SecretPath: tt.secretPath, ACLSecretPath: "acl"}
+			rf.Spec.Redis.Command = tt.command
+			rf.Spec.Redis.CustomConfig = tt.config
+
+			err := rf.Validate()
+
+			if tt.wantErr == "" {
+				require.NoError(t, err)
+				return
+			}
+			require.EqualError(t, err, tt.wantErr)
+		})
+	}
+}

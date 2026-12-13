@@ -399,6 +399,14 @@ type AuthSettings struct {
 	// SecretPath is the name of a Secret in the namespace of the RedisFailover.
 	// Its key password is the Redis password. Sentinel has no password.
 	SecretPath string `json:"secretPath,omitempty"`
+	// ACLSecretPath is the name of a Secret in the namespace of the
+	// RedisFailover. Its key users.acl holds Redis ACL user directives, one
+	// for each line, for example "user app on >pass ~app:* +@read". The
+	// operator configures the users default and pinger itself, so the file
+	// must not define them, and it must hold no other directive. It needs
+	// secretPath and an empty redis.command. A change of the Secret restarts
+	// the Redis pods one at a time. Off by default.
+	ACLSecretPath string `json:"aclSecretPath,omitempty"`
 }
 
 // BootstrapSettings names an external Redis that the Redis pods replicate from.

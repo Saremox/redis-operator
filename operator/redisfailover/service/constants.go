@@ -47,6 +47,11 @@ const (
 // ApplyPassword already set in place.
 const redisAuthSecretChecksumAnnotation = "redisfailovers.databases.spotahome.com/secret-checksum"
 
+// redisACLChecksumAnnotation holds an HMAC of the ACL users on the Redis pod
+// template. A new value makes UpdateRedisesPods restart each pod onto the
+// new users.
+const redisACLChecksumAnnotation = "redisfailovers.databases.spotahome.com/acl-checksum"
+
 // resizeRequestedAnnotation holds when the operator last requested an
 // in-place resize of the pod, and is cleared once the resize is applied.
 const resizeRequestedAnnotation = "redisfailovers.databases.spotahome.com/resize-requested-at"

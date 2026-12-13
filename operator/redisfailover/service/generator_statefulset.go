@@ -14,7 +14,7 @@ import (
 	"github.com/saremox/redis-operator/operator/redisfailover/util"
 )
 
-func generateRedisStatefulSet(rf *redisfailoverv1.RedisFailover, labels map[string]string, ownerRefs []metav1.OwnerReference, password string) *appsv1.StatefulSet {
+func generateRedisStatefulSet(rf *redisfailoverv1.RedisFailover, labels map[string]string, ownerRefs []metav1.OwnerReference, password, aclUsers string) *appsv1.StatefulSet {
 	name := GetRedisName(rf)
 	namespace := rf.Namespace
 
@@ -28,6 +28,11 @@ func generateRedisStatefulSet(rf *redisfailoverv1.RedisFailover, labels map[stri
 	podAnnotations := util.MergeAnnotations(rf.Spec.Redis.PodAnnotations, map[string]string{
 		redisAuthSecretChecksumAnnotation: redisAuthSecretChecksum(rf, password),
 	})
+	// Redis reads the users only at start, so a change of the users
+	// restarts the pods. Without ACL users, the template stays as it was.
+	if rf.Spec.Auth.ACLSecretPath != "" {
+		podAnnotations[redisACLChecksumAnnotation] = redisAuthSecretChecksum(rf, aclUsers)
+	}
 
 	return &appsv1.StatefulSet{
 		ObjectMeta: metav1.ObjectMeta{
@@ -328,6 +333,7 @@ func getRedisVolumeMounts(rf *redisfailoverv1.RedisFailover) []corev1.VolumeMoun
 
 	if instanceManagerEnabled(rf) {
 		volumeMounts = append(volumeMounts, instanceManagerVolumeMount())
+		volumeMounts = append(volumeMounts, redisAuthVolumeMounts(rf)...)
 	}
 
 	if rf.Spec.Redis.StartupConfigMap != "" {
@@ -414,6 +420,7 @@ func getRedisVolumes(rf *redisfailoverv1.RedisFailover) []corev1.Volume {
 
 	if instanceManagerEnabled(rf) {
 		volumes = append(volumes, instanceManagerVolume())
+		volumes = append(volumes, redisAuthVolumes(rf)...)
 	}
 
 	return volumes
@@ -457,24 +464,9 @@ func getRedisCommand(rf *redisfailoverv1.RedisFailover) []string {
 	if len(rf.Spec.Redis.Command) > 0 {
 		return rf.Spec.Redis.Command
 	}
-	// A custom redis.command gets no password arguments. With auth, the
-	// command gives requirepass and masterauth to redis-server from the
-	// REDIS_PASSWORD env var, a SecretKeyRef. Thus the password is not in a
-	// ConfigMap or in the pod spec. The shell expands the env var, and exec
-	// keeps redis-server as PID 1, so it gets SIGTERM.
-	if instanceManagerEnabled(rf) {
-		return instanceManagerCommand(rf)
-	}
-	if rf.Spec.Auth.SecretPath != "" {
-		return []string{
-			"sh", "-c",
-			fmt.Sprintf(`exec redis-server /redis/%s --requirepass "$REDIS_PASSWORD" --masterauth "$REDIS_PASSWORD"`, redisConfigFileName),
-		}
-	}
-	return []string{
-		"redis-server",
-		fmt.Sprintf("/redis/%s", redisConfigFileName),
-	}
+	// A custom redis.command gets no password. Without one, the instance
+	// manager gives the password to redis-server.
+	return instanceManagerCommand(rf)
 }
 
 func getTerminationGracePeriodSeconds(rf *redisfailoverv1.RedisFailover) int64 {

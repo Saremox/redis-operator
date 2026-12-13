@@ -369,9 +369,9 @@ func (c *clients) testAuth(t *testing.T) {
 	assert.NoError(err)
 
 	// Since v4.0.0 the redis container runs the instance manager as PID 1. The
-	// manager reads REDIS_PASSWORD from the env and appends --requirepass and
-	// --masterauth when it execs redis-server, so neither the ConfigMap nor the
-	// pod command ever holds the password. See cmd/instance/run.
+	// manager reads REDIS_PASSWORD from the env and writes requirepass and
+	// masterauth to a tmpfs file that redis-server includes, so neither the
+	// ConfigMap nor a command line holds the password. See cmd/instance/run.
 	redisCmd := strings.Join(redisSS.Spec.Template.Spec.Containers[0].Command, " ")
 	assert.Contains(redisCmd, "redis-instance")
 	assert.Contains(redisCmd, "run")
