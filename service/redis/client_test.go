@@ -30,7 +30,7 @@ import (
 	"testing"
 	"time"
 
-	rediscli "github.com/go-redis/redis/v8"
+	rediscli "github.com/redis/go-redis/v9"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/mock"
 	"github.com/stretchr/testify/require"
@@ -242,6 +242,36 @@ func TestGetReplicationInfo_Replica(t *testing.T) {
 // `if err != nil` branch right after the connection/INFO/command attempt -
 // no real redis-server process is needed for any of these.
 // ---------------------------------------------------------------------
+
+// The password rollout tells a Redis without a password from one with
+// another password by the error of the call.
+func TestIsMaster_PasswordErrors(t *testing.T) {
+	requireRedisServer(t)
+	open := startRedisProcess(t)
+	locked := startRedisProcess(t)
+	rc := rediscli.NewClient(&rediscli.Options{Addr: locked.Addr()})
+	require.NoError(t, rc.ConfigSet(bgCtx(), "requirepass", "secret").Err())
+	_ = rc.Close()
+	tests := []struct {
+		name       string
+		redis      *redisProc
+		password   string
+		noPassword bool
+		auth       bool
+	}{
+		{name: "password given to a redis without one", redis: open, password: "new", noPassword: true, auth: true},
+		{name: "wrong password", redis: locked, password: "old", auth: true},
+		{name: "no password given", redis: locked, auth: true},
+		{name: "right password", redis: locked, password: "secret"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			_, err := newTestClient().IsMaster(tt.redis.IP, strconv.Itoa(tt.redis.Port), tt.password)
+			assert.Equal(t, tt.noPassword, IsNoPasswordError(err), "IsNoPasswordError(%v)", err)
+			assert.Equal(t, tt.auth, IsAuthError(err), "IsAuthError(%v)", err)
+		})
+	}
+}
 
 func TestIsMaster_ConnectionError(t *testing.T) {
 	port, err := findFreePort()
@@ -574,8 +604,7 @@ func TestSetCustomRedisConfig_Basic(t *testing.T) {
 	defer func() { _ = rc.Close() }()
 	res, err := rc.ConfigGet(bgCtx(), "maxmemory-policy").Result()
 	require.NoError(t, err)
-	require.Len(t, res, 2)
-	assert.Equal(t, "allkeys-lru", res[1])
+	assert.Equal(t, map[string]string{"maxmemory-policy": "allkeys-lru"}, res)
 }
 
 // TestSetCustomRedisConfig_EmptyValue covers the `config set save ""` case
@@ -592,9 +621,7 @@ func TestSetCustomRedisConfig_EmptyValue(t *testing.T) {
 	defer func() { _ = rc.Close() }()
 	res, err := rc.ConfigGet(bgCtx(), "save").Result()
 	require.NoError(t, err)
-	require.Len(t, res, 2)
-	require.IsType(t, "", res[1])
-	assert.Empty(t, res[1])
+	assert.Equal(t, map[string]string{"save": ""}, res)
 }
 
 func TestSetCustomRedisConfig_Malformed(t *testing.T) {
@@ -625,8 +652,7 @@ func TestSetCustomRedisConfig_EmptyParameterSkipped(t *testing.T) {
 	defer func() { _ = rc.Close() }()
 	res, err := rc.ConfigGet(bgCtx(), "maxmemory-policy").Result()
 	require.NoError(t, err)
-	require.Len(t, res, 2)
-	assert.Equal(t, "allkeys-lru", res[1])
+	assert.Equal(t, map[string]string{"maxmemory-policy": "allkeys-lru"}, res)
 }
 
 // ---------------------------------------------------------------------
@@ -892,7 +918,7 @@ func startRawSentinel(t *testing.T, ip string, replies ...string) {
 				defer func() { _ = conn.Close() }()
 				buf := make([]byte, 4096)
 				for {
-					if _, err := conn.Read(buf); err != nil {
+					if _, err := readCommand(conn, buf); err != nil {
 						return
 					}
 					reply := replies[min(int(sent.Add(1))-1, len(replies)-1)]
@@ -1074,7 +1100,7 @@ func TestGetSentinelMasterInfo(t *testing.T) {
 	t.Cleanup(func() { restoreSharedSentinel(t, env) })
 	pointSharedSentinelAt(t, env.sentinel, master.IP, master.Port, 1)
 
-	rClient := rediscli.NewClient(&rediscli.Options{Addr: env.sentinel.Addr()})
+	rClient := rediscli.NewClient(redisOptions(env.sentinel.Addr(), ""))
 	defer func() { _ = rClient.Close() }()
 
 	info, err := c.getSentinelMasterInfo(rClient)
@@ -1543,39 +1569,4 @@ func TestApplyRedisConfig_IPv6MetricLabel(t *testing.T) {
 
 	require.Error(t, c.applyRedisConfig("maxmemory", "1mb", rc))
 	rec.AssertExpectations(t)
-}
-
-// replyErrorHook sets an error on the command after a successful call, so
-// Process returns nil and only the command result has the error.
-type replyErrorHook struct{}
-
-func (replyErrorHook) BeforeProcess(ctx context.Context, _ rediscli.Cmder) (context.Context, error) {
-	return ctx, nil
-}
-
-func (replyErrorHook) AfterProcess(_ context.Context, cmd rediscli.Cmder) error {
-	cmd.SetErr(errors.New("reply error"))
-	return nil
-}
-
-func (replyErrorHook) BeforeProcessPipeline(ctx context.Context, _ []rediscli.Cmder) (context.Context, error) {
-	return ctx, nil
-}
-
-func (replyErrorHook) AfterProcessPipeline(context.Context, []rediscli.Cmder) error {
-	return nil
-}
-
-func TestApplyACLLoad_ResultError(t *testing.T) {
-	requireRedisServer(t)
-	aclPath := t.TempDir() + "/users.acl"
-	require.NoError(t, os.WriteFile(aclPath, []byte("user testuser on >testpass ~* +@all\n"), 0o600))
-	r := startRedisProcess(t, "--aclfile", aclPath)
-	c := newTestClientStruct()
-
-	rc := rediscli.NewClient(&rediscli.Options{Addr: r.Addr()})
-	defer func() { _ = rc.Close() }()
-	rc.AddHook(replyErrorHook{})
-
-	assert.EqualError(t, c.applyACLLoad(rc), "ACL LOAD: reply error")
 }

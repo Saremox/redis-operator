@@ -1,10 +1,11 @@
 package redis
 
 import (
+	"context"
 	"net"
 	"time"
 
-	rediscli "github.com/go-redis/redis/v8"
+	rediscli "github.com/redis/go-redis/v9"
 	redisfailoverv1 "github.com/saremox/redis-operator/api/redisfailover/v1"
 	"github.com/saremox/redis-operator/log"
 	"github.com/saremox/redis-operator/metrics"
@@ -68,14 +69,33 @@ const (
 // Redis answers the operator in milliseconds. The go-redis defaults (3s read
 // timeout, 5s dial timeout, 3 retries) let one unreachable pod hold a
 // reconcile for 12-20s per call.
+//
+// The parsers of Sentinel replies read RESP2 arrays. RESP3 gives maps, so the
+// client stays on RESP2. CLIENT SETINFO costs a round trip on each of the
+// short-lived connections, and Redis before 7.2 rejects it.
 func redisOptions(addr, password string) *rediscli.Options {
 	return &rediscli.Options{
-		Addr:         addr,
-		Password:     password,
-		DialTimeout:  2 * time.Second,
-		ReadTimeout:  2 * time.Second,
-		WriteTimeout: 2 * time.Second,
-		MaxRetries:   1,
+		Addr:            addr,
+		OnConnect:       authOnConnect(password),
+		Protocol:        2,
+		DisableIdentity: true,
+		DialTimeout:     2 * time.Second,
+		ReadTimeout:     2 * time.Second,
+		WriteTimeout:    2 * time.Second,
+		MaxRetries:      1,
+	}
+}
+
+// authOnConnect sends AUTH instead of the HELLO AUTH that go-redis sends for
+// Options.Password. Redis accepts any password in HELLO when it has none, but
+// refuses it in AUTH. The password rollout needs that error to find a Redis
+// without a password (IsNoPasswordError).
+func authOnConnect(password string) func(context.Context, *rediscli.Conn) error {
+	if password == "" {
+		return nil
+	}
+	return func(ctx context.Context, cn *rediscli.Conn) error {
+		return cn.Auth(ctx, password).Err()
 	}
 }
 

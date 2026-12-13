@@ -6,7 +6,7 @@ import (
 	"net"
 	"strings"
 
-	rediscli "github.com/go-redis/redis/v8"
+	rediscli "github.com/redis/go-redis/v9"
 	"github.com/saremox/redis-operator/log"
 	"github.com/saremox/redis-operator/metrics"
 )
@@ -57,10 +57,6 @@ func (c *client) applyACLLoad(rClient *rediscli.Client) error {
 	cmd := rediscli.NewStatusCmd(context.TODO(), "ACL", "LOAD")
 	err := rClient.Process(context.TODO(), cmd)
 	if err != nil {
-		c.metricsRecorder.RecordRedisOperation(metrics.KIND_REDIS, addrHost(rClient.Options().Addr), metrics.APPLY_REDIS_CONFIG, metrics.FAIL, getRedisError(err))
-		return fmt.Errorf("ACL LOAD: %w", err)
-	}
-	if _, err := cmd.Result(); err != nil {
 		c.metricsRecorder.RecordRedisOperation(metrics.KIND_REDIS, addrHost(rClient.Options().Addr), metrics.APPLY_REDIS_CONFIG, metrics.FAIL, getRedisError(err))
 		return fmt.Errorf("ACL LOAD: %w", err)
 	}
