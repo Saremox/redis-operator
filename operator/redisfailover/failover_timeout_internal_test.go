@@ -13,6 +13,7 @@ import (
 	"github.com/stretchr/testify/require"
 	corev1 "k8s.io/api/core/v1"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	"k8s.io/client-go/tools/record"
 
 	redisfailoverv1 "github.com/saremox/redis-operator/api/redisfailover/v1"
 	"github.com/saremox/redis-operator/log"
@@ -149,7 +150,7 @@ func (ft *failoverTimeoutTest) healthyMaster(at time.Duration) error {
 }
 
 func (ft *failoverTimeoutTest) expectPromotion() {
-	ft.checker.On("GetBestReplicaForPromotion", ft.rf).Once().Return(&rfservice.ReplicaInfo{IP: timeoutReplica}, nil)
+	ft.checker.On("GetBestReplicaForPromotion", ft.rf).Once().Return(&rfservice.ReplicaInfo{IP: timeoutReplica, PodName: "rfr-test-1"}, nil)
 	ft.healer.On("PromoteBestReplica", timeoutReplica, ft.rf).Once().Return(nil)
 }
 
@@ -171,6 +172,8 @@ func TestOperatorManagedModeFailsOverAfterTheFailoverTimeout(t *testing.T) {
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
 			ft := newFailoverTimeoutTest(test.timeout)
+			recorder := record.NewFakeRecorder(10)
+			ft.handler.events = recorder
 
 			require.NoError(t, ft.unhealthyMaster(0, false))
 			assert.Equal(t, redisfailoverv1.NotHealthyState, ft.rf.Status.State)
@@ -188,6 +191,17 @@ func TestOperatorManagedModeFailsOverAfterTheFailoverTimeout(t *testing.T) {
 			require.NoError(t, ft.unhealthyMaster(1500*time.Millisecond, true))
 			assert.Equal(t, redisfailoverv1.HealthyState, ft.rf.Status.State)
 			assert.NotContains(t, ft.pods[0].Annotations, masterUnreachableAnnotation, "cleared once failed over")
+			// The RedisFailover of the test was never ready, so the wait
+			// before the failover is Initializing and gives no Event.
+			close(recorder.Events)
+			var events []string
+			for e := range recorder.Events {
+				events = append(events, e)
+			}
+			assert.Equal(t, []string{
+				"Normal Failover the master " + timeoutMaster + " was unhealthy, so the operator promoted pod rfr-test-1",
+				"Normal Healthy The master and its replicas are healthy",
+			}, events, "one Event for each change, not for each reconcile")
 
 			ft.assertExpectations(t)
 		})

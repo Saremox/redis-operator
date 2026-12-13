@@ -6,7 +6,6 @@ import (
 	"strconv"
 	"time"
 
-	"github.com/saremox/redis-operator/service/k8s"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 
 	redisfailoverv1 "github.com/saremox/redis-operator/api/redisfailover/v1"
@@ -41,14 +40,14 @@ func (r *RedisFailoverHandler) checkAndHeal(ctx context.Context, rf *redisfailov
 				Message:     "internal error, see the operator log",
 				Autoscaling: observed.Autoscaling,
 			}
-			updateStatus(ctx, r.k8sservice, rf, observed)
+			r.updateStatus(ctx, rf, observed)
 			r.mClient.SetClusterError(rf.Namespace, rf.Name)
 			panic(p)
 		}
 		// The checks replace rf.Status as a whole, so the autoscaler sets
 		// its part last.
 		r.autoscale(rf, observed.Autoscaling)
-		updateStatus(ctx, r.k8sservice, rf, observed)
+		r.updateStatus(ctx, rf, observed)
 	}()
 
 	// Every check below authenticates, so a changed password goes first.
@@ -410,16 +409,19 @@ func setRedisCheckerMetrics(metricsClient metrics.Recorder, mode /* redis or sen
 
 // updateStatus is the only status write of a reconcile. The checks set only
 // State and Message, so LastChanged comes from the observed status unless the
-// state changed. An unchanged status is not written, which saves one API call
-// on each resync and pod event.
-func updateStatus(ctx context.Context, k8sservice k8s.Services, rf *redisfailoverv1.RedisFailover, observed redisfailoverv1.RedisFailoverStatus) {
+// state changed, and the conditions come from setConditions. An unchanged
+// status is not written, which saves one API call on each resync and pod
+// event.
+func (r *RedisFailoverHandler) updateStatus(ctx context.Context, rf *redisfailoverv1.RedisFailover, observed redisfailoverv1.RedisFailoverStatus) {
 	if observed.State != rf.Status.State {
 		rf.Status.LastChanged = time.Now().Format(time.RFC3339)
 	} else {
 		rf.Status.LastChanged = observed.LastChanged
 	}
-	if rf.Status == observed {
+	setConditions(rf, observed, false)
+	r.recordConditionEvents(rf, observed.Conditions)
+	if statusEqual(rf.Status, observed) {
 		return
 	}
-	k8sservice.UpdateRedisFailoverStatus(ctx, rf.Namespace, rf, metav1.PatchOptions{})
+	r.k8sservice.UpdateRedisFailoverStatus(ctx, rf.Namespace, rf, metav1.PatchOptions{})
 }

@@ -140,6 +140,7 @@ func (r *RedisFailoverHandler) applyPassword(rf *redisfailoverv1.RedisFailover) 
 	if known && state.current(password) {
 		return nil
 	}
+	before := state
 
 	saved, save := state, true
 	if !known || state.retrySecret {
@@ -163,6 +164,11 @@ func (r *RedisFailoverHandler) applyPassword(rf *redisfailoverv1.RedisFailover) 
 		return nil
 	}
 	r.passwords.Store(key, state)
+	// After an operator start, the state is not known, so a password that
+	// was applied before gives no Event. A recheck of a stale pod gives none.
+	if known && before.redis != password && state.redis == password {
+		r.event(rf, corev1.EventTypeNormal, eventPasswordApplied, "all Redis pods use the new password of the auth secret")
+	}
 	return nil
 }
 

@@ -5,6 +5,8 @@ import (
 	"fmt"
 	"time"
 
+	corev1 "k8s.io/api/core/v1"
+
 	rfservice "github.com/saremox/redis-operator/operator/redisfailover/service"
 
 	redisfailoverv1 "github.com/saremox/redis-operator/api/redisfailover/v1"
@@ -85,6 +87,7 @@ func (r *RedisFailoverHandler) handOverMaster(rf *redisfailoverv1.RedisFailover,
 		return true, nil
 	}
 	logger.Infof("handed the master role over to %s before the replacement of the stale master pod", best.PodName)
+	r.event(rf, corev1.EventTypeNormal, eventMasterHandover, fmt.Sprintf("handed the master role over from pod %s to pod %s before the replacement of the master pod", master, best.PodName))
 	return true, nil
 }
 

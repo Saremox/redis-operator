@@ -75,6 +75,9 @@ func (r *RedisFailoverService) UpdateRedisFailoverStatus(ctx context.Context, na
 			"lastChanged": rf.Status.LastChanged,
 			"message":     rf.Status.Message,
 			"autoscaling": autoscalingPatch(rf.Status.Autoscaling),
+			// A merge patch replaces a list as a whole.
+			"conditions":         rf.Status.Conditions,
+			"observedGeneration": orNilInt(rf.Status.ObservedGeneration),
 		},
 	}
 	patchBytes, err := marshalPatch(patch)
@@ -90,6 +93,14 @@ func (r *RedisFailoverService) UpdateRedisFailoverStatus(ctx context.Context, na
 		recordMetrics(namespace, "RedisFailover", metrics.NOT_APPLICABLE, "PATCH", err, r.metricsRecorder)
 		r.logger.WithField("redisfailover", rf.Name).WithField("namespace", rf.Namespace).Errorf("Error while patching RedisFailover status: %s", err.Error())
 	}
+}
+
+// orNilInt returns null for 0, which removes the field.
+func orNilInt(v int64) any {
+	if v == 0 {
+		return nil
+	}
+	return v
 }
 
 // autoscalingPatch returns null for an empty status, which removes the

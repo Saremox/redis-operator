@@ -41,7 +41,11 @@ func New(cfg Config, k8sService k8s.Services, k8sClient kubernetes.Interface, me
 	rfHealer := rfservice.NewRedisFailoverHealer(k8sService, redisClient, logger, opts...)
 
 	// Create the handlers.
+	var err error
 	rfHandler := NewRedisFailoverHandler(cfg, rfService, rfChecker, rfHealer, k8sService, metricsRecorder, logger)
+	if rfHandler.events, err = k8s.NewEventRecorder(k8sClient, operatorName); err != nil {
+		return nil, err
+	}
 	rfRetriever := NewRedisFailoverRetriever(cfg, k8sService)
 
 	logger = logger.WithField("operator", "redisfailover")

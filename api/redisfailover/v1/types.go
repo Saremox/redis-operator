@@ -15,6 +15,7 @@ import (
 // +kubebuilder:printcolumn:name="NAME",type="string",JSONPath=".metadata.name"
 // +kubebuilder:printcolumn:name="REDIS",type="integer",JSONPath=".spec.redis.replicas"
 // +kubebuilder:printcolumn:name="SENTINELS",type="integer",JSONPath=".spec.sentinel.replicas"
+// +kubebuilder:printcolumn:name="READY",type="string",JSONPath=".status.conditions[?(@.type==\"Ready\")].status"
 // +kubebuilder:printcolumn:name="AGE",type="date",JSONPath=".metadata.creationTimestamp"
 // +kubebuilder:resource:singular=redisfailover,path=redisfailovers,shortName=rf,scope=Namespaced
 // +kubebuilder:subresource:status
@@ -543,6 +544,18 @@ type RedisFailoverStatus struct {
 	// the mode is Off.
 	// +optional
 	Autoscaling AutoscalingStatus `json:"autoscaling,omitzero"`
+	// ObservedGeneration is the metadata.generation of the spec that the
+	// last reconcile used. Tools such as Flux compare it with the generation
+	// to find a status that is older than the spec.
+	// +optional
+	ObservedGeneration int64 `json:"observedGeneration,omitempty"`
+	// Conditions are Ready, Progressing, Degraded and ReconciliationPaused.
+	// They give the state in the standard form that `kubectl wait` and
+	// GitOps health checks read.
+	// +optional
+	// +listType=map
+	// +listMapKey=type
+	Conditions []metav1.Condition `json:"conditions,omitempty"`
 }
 
 // AutoscalingStatus holds only scalar fields, because the operator compares

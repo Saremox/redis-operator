@@ -129,7 +129,7 @@ func TestMaxMemoryPolicy(t *testing.T) {
 }
 
 // A status without autoscaling must serialize as before the field existed,
-// and the status must stay comparable with ==.
+// and the autoscaling status must stay comparable with ==.
 func TestStatusWithoutAutoscaling(t *testing.T) {
 	status := RedisFailoverStatus{State: HealthyState, LastChanged: "2026-01-01T00:00:00Z", Message: "m"}
 	got, err := json.Marshal(status)
@@ -139,9 +139,11 @@ func TestStatusWithoutAutoscaling(t *testing.T) {
 
 	other := status
 	other.Autoscaling.HighWindows = 1
-	assert.False(t, status == other)
+	same := status.Autoscaling == other.Autoscaling
+	assert.False(t, same)
 	other.Autoscaling.HighWindows = 0
-	assert.True(t, status == other)
+	same = status.Autoscaling == other.Autoscaling
+	assert.True(t, same)
 
 	other.Autoscaling = AutoscalingStatus{Workload: "Store", RecommendedMemory: "1280Mi", Reason: "r", EvaluatedAt: "2026-01-01T00:05:00Z", HighWindows: 3}
 	got, err = json.Marshal(other)

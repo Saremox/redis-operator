@@ -103,22 +103,28 @@ func (r *RedisFailoverHandler) healNoMasterOperatorMode(rf *redisfailoverv1.Redi
 	if err != nil {
 		r.logger.WithField("redisfailover", rf.ObjectMeta.Name).WithField("namespace", rf.ObjectMeta.Namespace).
 			Warnf("Could not determine best replica: %v, falling back to oldest", err)
-		_, err = r.rfHealer.SetOldestAsMaster(rf)
+		master, err := r.rfHealer.SetOldestAsMaster(rf)
 		setRedisCheckerMetrics(r.mClient, "redis", rf.Namespace, rf.Name, metrics.NO_MASTER, metrics.NOT_APPLICABLE, err)
 		if err != nil {
 			rf.Status = redisfailoverv1.RedisFailoverStatus{
 				State:   redisfailoverv1.NotHealthyState,
 				Message: "failed to elect master",
 			}
+			r.event(rf, corev1.EventTypeWarning, eventFailoverFailed, fmt.Sprintf("unable to elect a master: %v", err))
 			return err
+		}
+		if master != "" {
+			r.event(rf, corev1.EventTypeNormal, eventMasterElected, fmt.Sprintf("no master was available, so the operator elected the oldest pod, with IP %s", master))
 		}
 	} else {
 		err = r.rfHealer.PromoteBestReplica(bestReplica.IP, rf)
 		setRedisCheckerMetrics(r.mClient, "redis", rf.Namespace, rf.Name, metrics.NO_MASTER, metrics.NOT_APPLICABLE, err)
 		if err != nil {
 			setPromotionFailedStatus(rf, err, "failed to promote replica")
+			r.event(rf, corev1.EventTypeWarning, eventFailoverFailed, fmt.Sprintf("unable to promote pod %s: %v", bestReplica.PodName, err))
 			return err
 		}
+		r.event(rf, corev1.EventTypeNormal, eventMasterElected, fmt.Sprintf("no master was available, so the operator promoted pod %s", bestReplica.PodName))
 	}
 	r.clearMasterUnreachable(rf)
 	return nil
@@ -194,14 +200,17 @@ func (r *RedisFailoverHandler) failOverUnhealthyMaster(rf *redisfailoverv1.Redis
 			State:   redisfailoverv1.NotHealthyState,
 			Message: "no healthy replica available for failover",
 		}
+		r.event(rf, corev1.EventTypeWarning, eventFailoverFailed, fmt.Sprintf("the master %s is unhealthy and no replica can replace it: %v", cmp.Or(masterIP, "(unknown IP)"), err))
 		return err
 	}
 
 	err = r.rfHealer.PromoteBestReplica(bestReplica.IP, rf)
 	if err != nil {
 		setPromotionFailedStatus(rf, err, "failover failed")
+		r.event(rf, corev1.EventTypeWarning, eventFailoverFailed, fmt.Sprintf("unable to promote pod %s: %v", bestReplica.PodName, err))
 		return err
 	}
+	r.event(rf, corev1.EventTypeNormal, eventFailover, fmt.Sprintf("the master %s was unhealthy, so the operator promoted pod %s", cmp.Or(masterIP, "(unknown IP)"), bestReplica.PodName))
 	r.clearMasterUnreachable(rf)
 	return nil
 }
