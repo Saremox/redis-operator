@@ -55,7 +55,7 @@ func TestGetSentinelFailoverReadsTheState(t *testing.T) {
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
 			startRawSentinel(t, "127.0.0.3", test.reply)
-			got, err := newTestClient().GetSentinelFailover("127.0.0.3")
+			got, err := newTestClient().GetSentinelFailover("127.0.0.3", "")
 			require.NoError(t, err)
 			assert.Equal(t, test.want, got)
 		})
@@ -83,7 +83,7 @@ func TestGetSentinelFailoverRejectsAnIncompleteReply(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			startRawSentinel(t, "127.0.0.3", reply)
-			_, err := newTestClient().GetSentinelFailover("127.0.0.3")
+			_, err := newTestClient().GetSentinelFailover("127.0.0.3", "")
 			require.ErrorIs(t, err, errMalformedSentinelMaster)
 			assert.False(t, IsNoSuchMasterError(err))
 			assert.False(t, IsUnreachableError(err))
@@ -92,11 +92,11 @@ func TestGetSentinelFailoverRejectsAnIncompleteReply(t *testing.T) {
 }
 
 func TestGetSentinelFailoverErrors(t *testing.T) {
-	_, err := newTestClient().GetSentinelFailover("")
+	_, err := newTestClient().GetSentinelFailover("", "")
 	require.ErrorIs(t, err, errNoIP)
 
 	startRawSentinel(t, "127.0.0.3", "-ERR No such master with that name\r\n")
-	_, err = newTestClient().GetSentinelFailover("127.0.0.3")
+	_, err = newTestClient().GetSentinelFailover("127.0.0.3", "")
 	require.EqualError(t, err, "SENTINEL MASTER: ERR No such master with that name")
 	assert.True(t, IsNoSuchMasterError(err))
 }
@@ -135,11 +135,11 @@ func TestGetSentinelFailoverOfARealFailover(t *testing.T) {
 	startSentinelOnAddr(t, sentinelIP, master, fmt.Sprintf("sentinel failover-timeout %s 15000", masterName))
 	c := newTestClient()
 	require.True(t, waitForCondition(t, 15*time.Second, func() bool {
-		replicas, err := c.GetSentinelReplicas(sentinelIP)
+		replicas, err := c.GetSentinelReplicas(sentinelIP, "")
 		return err == nil && len(replicas) == 1 && replicas[0] == replica.IP
 	}), "the Sentinel does not know the replica")
 
-	f, err := c.GetSentinelFailover(sentinelIP)
+	f, err := c.GetSentinelFailover(sentinelIP, "")
 	require.NoError(t, err)
 	oldMaster := net.JoinHostPort(master.IP, strconv.Itoa(master.Port))
 	// The Sentinel has the built-in down-after-milliseconds of 30 seconds.
@@ -152,20 +152,20 @@ func TestGetSentinelFailoverOfARealFailover(t *testing.T) {
 	require.True(t, waitForCondition(t, 20*time.Second, func() bool {
 		return rc.Failover(bgCtx(), masterName).Err() == nil
 	}), "the Sentinel refused the failover")
-	f, err = c.GetSentinelFailover(sentinelIP)
+	f, err = c.GetSentinelFailover(sentinelIP, "")
 	require.NoError(t, err)
 	assert.True(t, f.InProgress)
 	assert.NotEmpty(t, f.State)
 	assert.Equal(t, oldMaster, f.Master, "the master changes at the end of the failover only")
 
-	require.NoError(t, c.SetCustomSentinelConfig(sentinelIP, []string{"down-after-milliseconds 4000"}))
-	require.NoError(t, c.SetSentinelAuthPass(sentinelIP, "s3cr3t"))
-	f, err = c.GetSentinelFailover(sentinelIP)
+	require.NoError(t, c.SetCustomSentinelConfig(sentinelIP, []string{"down-after-milliseconds 4000"}, ""))
+	require.NoError(t, c.SetSentinelAuthPass(sentinelIP, "s3cr3t", ""))
+	f, err = c.GetSentinelFailover(sentinelIP, "")
 	require.NoError(t, err)
 	assert.True(t, f.InProgress, "SENTINEL SET keeps the failover")
 
-	require.NoError(t, c.MonitorRedisWithPort(sentinelIP, replica.IP, strconv.Itoa(replica.Port), "1", ""))
-	f, err = c.GetSentinelFailover(sentinelIP)
+	require.NoError(t, c.MonitorRedisWithPort(sentinelIP, replica.IP, strconv.Itoa(replica.Port), "1", "", ""))
+	f, err = c.GetSentinelFailover(sentinelIP, "")
 	require.NoError(t, err)
 	assert.False(t, f.InProgress, "a new monitor ends the failover")
 	info, err := rc.Master(bgCtx(), masterName).Result()
@@ -185,7 +185,7 @@ func TestGetSentinelFailoverWithoutTheMaster(t *testing.T) {
 	defer func() { _ = rc.Close() }()
 	require.NoError(t, rc.Process(bgCtx(), rediscli.NewBoolCmd(bgCtx(), "SENTINEL", "REMOVE", masterName)))
 
-	_, err := newTestClient().GetSentinelFailover(sentinelIP)
+	_, err := newTestClient().GetSentinelFailover(sentinelIP, "")
 
 	require.EqualError(t, err, "SENTINEL MASTER: ERR No such master with that name")
 	assert.True(t, IsNoSuchMasterError(err))

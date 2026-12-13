@@ -64,7 +64,8 @@ spec:
                   secretPath:
                     description: |-
                       SecretPath is the name of a Secret in the namespace of the RedisFailover.
-                      Its key password is the Redis password. Sentinel has no password.
+                      Its key password is the Redis password. sentinel.auth sets the Sentinel
+                      password.
                     type: string
                 type: object
               bootstrapNode:
@@ -9853,6 +9854,21 @@ spec:
                             type: array
                             x-kubernetes-list-type: atomic
                         type: object
+                    type: object
+                  auth:
+                    description: |-
+                      Auth sets a password on the Sentinel port. Without it, every pod that
+                      reaches the port can send SENTINEL FAILOVER or SENTINEL SET.
+                    properties:
+                      secretPath:
+                        description: |-
+                          SecretPath is the name of a Secret in the namespace of the RedisFailover.
+                          Its key password becomes the requirepass of each Sentinel, which the
+                          Sentinels also use with each other. It can be the Secret of
+                          auth.secretPath. A client that asks the Sentinels for the master needs
+                          this password. A set, changed or removed value restarts the Sentinel
+                          pods, and a set or removed value also restarts the Redis pods.
+                        type: string
                     type: object
                   command:
                     description: |-

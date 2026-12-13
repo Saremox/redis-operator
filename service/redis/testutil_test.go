@@ -114,7 +114,8 @@ func waitForPingErr(proc *redisProc, timeout time.Duration) error {
 			return fmt.Errorf("redis-server exited early (dir=%s)", proc.dir)
 		default:
 		}
-		if err := rc.Ping(bgCtx()).Err(); err == nil {
+		// A server with requirepass answers NOAUTH, so it is up.
+		if err := rc.Ping(bgCtx()).Err(); err == nil || IsAuthError(err) {
 			return nil
 		}
 		time.Sleep(25 * time.Millisecond)

@@ -33,11 +33,11 @@ func TestGetSentinelMasterIPsKeepsASentinelWithAnError(t *testing.T) {
 	ms := &mK8SService.Services{}
 	ms.On("GetSentinelPods", namespace, rfservice.GetSentinelName(rf)).Once().Return(pods, nil)
 	mr := &mRedisService.Client{}
-	mr.On("GetSentinelMasterIP", "1.1.1.1").Once().Return("10.0.0.1", nil)
-	mr.On("GetSentinelMasterIP", "2.2.2.2").Once().Return("", errors.New("i/o timeout"))
-	mr.On("GetSentinelMasterIP", "3.3.3.3").Once().Return("127.0.0.1", nil)
-	mr.On("GetSentinelMasterIP", "5.5.5.5").Once().Return("10.0.0.1", nil)
-	mr.On("GetSentinelMasterIP", "6.6.6.6").Once().Return("", errors.New("connection refused"))
+	mr.On("GetSentinelMasterIP", "1.1.1.1", "").Once().Return("10.0.0.1", nil)
+	mr.On("GetSentinelMasterIP", "2.2.2.2", "").Once().Return("", errors.New("i/o timeout"))
+	mr.On("GetSentinelMasterIP", "3.3.3.3", "").Once().Return("127.0.0.1", nil)
+	mr.On("GetSentinelMasterIP", "5.5.5.5", "").Once().Return("10.0.0.1", nil)
+	mr.On("GetSentinelMasterIP", "6.6.6.6", "").Once().Return("", errors.New("connection refused"))
 	checker := rfservice.NewRedisFailoverChecker(ms, mr, log.DummyLogger{}, metrics.Dummy)
 
 	ips, err := checker.GetSentinelMasterIPs(rf)

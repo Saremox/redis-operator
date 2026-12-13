@@ -10,6 +10,7 @@ import (
 
 	redisfailoverv1 "github.com/saremox/redis-operator/api/redisfailover/v1"
 	"github.com/saremox/redis-operator/operator/redisfailover/util"
+	"github.com/saremox/redis-operator/service/k8s"
 )
 
 // GetSentinelHeadlessName returns the name of the headless Service of the
@@ -160,6 +161,10 @@ func (r *RedisFailoverKubeClient) ensureSentinelWorkload(rf *redisfailoverv1.Red
 	if err != nil {
 		return err
 	}
+	password, err := k8s.GetSentinelPassword(r.K8SService, rf)
+	if err != nil {
+		return err
+	}
 	oldReplicas, newReplicas, err := r.sentinelMove(rf, w)
 	if err != nil {
 		return err
@@ -173,6 +178,7 @@ func (r *RedisFailoverKubeClient) ensureSentinelWorkload(rf *redisfailoverv1.Red
 			return err
 		}
 		s := generateSentinelStatefulSet(rf, labels, ownerRefs, newReplicas)
+		setSentinelAuthChecksum(rf, &s.Spec.Template, password)
 		err := r.K8SService.CreateOrUpdateStatefulSet(rf.Namespace, s)
 		r.setEnsureOperationMetrics(s.Namespace, s.Name, "StatefulSet", rf.Name, err)
 		return err
@@ -183,6 +189,7 @@ func (r *RedisFailoverKubeClient) ensureSentinelWorkload(rf *redisfailoverv1.Red
 	}
 	d := generateSentinelDeployment(rf, labels, ownerRefs)
 	d.Spec.Replicas = &newReplicas
+	setSentinelAuthChecksum(rf, &d.Spec.Template, password)
 	err = r.K8SService.CreateOrUpdateDeployment(rf.Namespace, d)
 	r.setEnsureOperationMetrics(d.Namespace, d.Name, "Deployment", rf.Name, err)
 	return err

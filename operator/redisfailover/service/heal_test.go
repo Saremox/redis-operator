@@ -980,9 +980,9 @@ func TestNewSentinelMonitor(t *testing.T) {
 
 			if test.errorOnMonitorRedis {
 				errorExpected = true
-				mr.On("MonitorRedisWithPort", "0.0.0.0", "1.1.1.1", "0", "2", "").Once().Return(errors.New(""))
+				mr.On("MonitorRedisWithPort", "0.0.0.0", "1.1.1.1", "0", "2", "", "").Once().Return(errors.New(""))
 			} else {
-				mr.On("MonitorRedisWithPort", "0.0.0.0", "1.1.1.1", "0", "2", "").Once().Return(nil)
+				mr.On("MonitorRedisWithPort", "0.0.0.0", "1.1.1.1", "0", "2", "", "").Once().Return(nil)
 			}
 
 			healer := rfservice.NewRedisFailoverHealer(ms, mr, log.DummyLogger{})
@@ -1191,11 +1191,11 @@ func TestRestoreSentinel(t *testing.T) {
 
 	ms := &mK8SService.Services{}
 	mr := &mRedisService.Client{}
-	mr.On("ResetSentinel", "1.1.1.1").Once().Return(nil)
+	mr.On("ResetSentinel", "1.1.1.1", "").Once().Return(nil)
 
 	healer := rfservice.NewRedisFailoverHealer(ms, mr, log.DummyLogger{})
 
-	err := healer.RestoreSentinel("1.1.1.1")
+	err := healer.RestoreSentinel("1.1.1.1", generateRF())
 	assert.NoError(err)
 }
 
@@ -1204,11 +1204,11 @@ func TestRestoreSentinelError(t *testing.T) {
 
 	ms := &mK8SService.Services{}
 	mr := &mRedisService.Client{}
-	mr.On("ResetSentinel", "1.1.1.1").Once().Return(errors.New("reset failed"))
+	mr.On("ResetSentinel", "1.1.1.1", "").Once().Return(errors.New("reset failed"))
 
 	healer := rfservice.NewRedisFailoverHealer(ms, mr, log.DummyLogger{})
 
-	err := healer.RestoreSentinel("1.1.1.1")
+	err := healer.RestoreSentinel("1.1.1.1", generateRF())
 	assert.Error(err)
 }
 
@@ -1222,7 +1222,7 @@ func TestSetSentinelCustomConfig(t *testing.T) {
 
 	ms := &mK8SService.Services{}
 	mr := &mRedisService.Client{}
-	mr.On("SetCustomSentinelConfig", "1.1.1.1", []string{"down-after-milliseconds 5000"}).Once().Return(nil)
+	mr.On("SetCustomSentinelConfig", "1.1.1.1", []string{"down-after-milliseconds 5000"}, "").Once().Return(nil)
 
 	healer := rfservice.NewRedisFailoverHealer(ms, mr, log.DummyLogger{})
 
@@ -1238,7 +1238,7 @@ func TestSetSentinelCustomConfigError(t *testing.T) {
 
 	ms := &mK8SService.Services{}
 	mr := &mRedisService.Client{}
-	mr.On("SetCustomSentinelConfig", "1.1.1.1", []string{"down-after-milliseconds 5000"}).Once().Return(errors.New("set failed"))
+	mr.On("SetCustomSentinelConfig", "1.1.1.1", []string{"down-after-milliseconds 5000"}, "").Once().Return(errors.New("set failed"))
 
 	healer := rfservice.NewRedisFailoverHealer(ms, mr, log.DummyLogger{})
 
@@ -1351,9 +1351,9 @@ func TestNewSentinelMonitorWithPort(t *testing.T) {
 
 			if test.errorOnMonitorRedis {
 				errorExpected = true
-				mr.On("MonitorRedisWithPort", "0.0.0.0", "1.1.1.1", "6379", "2", "").Once().Return(errors.New(""))
+				mr.On("MonitorRedisWithPort", "0.0.0.0", "1.1.1.1", "6379", "2", "", "").Once().Return(errors.New(""))
 			} else {
-				mr.On("MonitorRedisWithPort", "0.0.0.0", "1.1.1.1", "6379", "2", "").Once().Return(nil)
+				mr.On("MonitorRedisWithPort", "0.0.0.0", "1.1.1.1", "6379", "2", "", "").Once().Return(nil)
 			}
 
 			healer := rfservice.NewRedisFailoverHealer(ms, mr, log.DummyLogger{})

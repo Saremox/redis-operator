@@ -117,6 +117,7 @@ func createSentinelExporterContainer(rf *redisfailoverv1.RedisFailover) corev1.C
 		},
 		Resources: resources,
 	}
+	container.Env = append(container.Env, sentinelPasswordEnv(rf, "REDIS_PASSWORD", rf.Spec.Sentinel.Exporter.Env)...)
 
 	return container
 }

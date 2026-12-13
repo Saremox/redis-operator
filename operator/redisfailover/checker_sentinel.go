@@ -308,7 +308,7 @@ func (r *RedisFailoverHandler) findSentinelFailover(rf *redisfailoverv1.RedisFai
 			continue
 		}
 		// skip records a Sentinel that does not answer, so it gets no change.
-		f, err := r.rfChecker.GetSentinelFailover(sip)
+		f, err := r.rfChecker.GetSentinelFailover(sip, rf)
 		if heal.skip(sip, err) {
 			continue
 		}
@@ -387,7 +387,7 @@ func (r *RedisFailoverHandler) restoreSentinel(rf *redisfailoverv1.RedisFailover
 		return false, nil
 	}
 	heal.logger.Warningf("Sentinel %s %s. resetting", sip, problem)
-	if err := r.rfHealer.RestoreSentinel(sip); err != nil {
+	if err := r.rfHealer.RestoreSentinel(sip, rf); err != nil {
 		if heal.skip(sip, err) {
 			return false, nil
 		}

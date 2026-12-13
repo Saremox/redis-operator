@@ -35,11 +35,11 @@ type SentinelPeer struct {
 // GetSentinelPeers reads the master and the other Sentinels of the Sentinel
 // on one connection. A Sentinel accepts each peer that sends the master name,
 // so these IPs can belong to another group.
-func (c *client) GetSentinelPeers(ip string) (SentinelPeers, error) {
+func (c *client) GetSentinelPeers(ip, password string) (SentinelPeers, error) {
 	if ip == "" {
 		return SentinelPeers{}, errNoIP
 	}
-	rClient := rediscli.NewClient(quickOptions(net.JoinHostPort(ip, sentinelPort), ""))
+	rClient := rediscli.NewClient(withSentinelAuth(quickOptions(net.JoinHostPort(ip, sentinelPort), ""), password))
 	defer closeClient(rClient)
 	var peers []SentinelPeer
 	info, err := c.getSentinelMasterInfo(rClient)

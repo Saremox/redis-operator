@@ -75,8 +75,8 @@ func (st *sentinelResetTest) reconcile(t *testing.T, sentinels []string, mismatc
 		}
 		st.check.On("CheckSentinelNumberInMemory", s, st.rf).Once().Return(err)
 		st.check.On("CheckSentinelSlavesNumberInMemory", s, st.rf).Once().Return(nil)
-		st.heal.On("RestoreSentinel", s).Maybe().Return(nil)
-		st.check.On("GetSentinelFailover", mock.Anything).Maybe().Return(redis.SentinelFailover{}, nil)
+		st.heal.On("RestoreSentinel", s, mock.Anything).Maybe().Return(nil)
+		st.check.On("GetSentinelFailover", mock.Anything, mock.Anything).Maybe().Return(redis.SentinelFailover{}, nil)
 		st.heal.On("SetSentinelCustomConfig", s, st.rf).Once().Return(nil)
 	}
 	require.NoError(t, st.run(sentinels))
@@ -123,8 +123,8 @@ func TestSentinelResetOnceInAReconcile(t *testing.T) {
 	s := "10.0.1.1"
 	st.check.On("CheckSentinelNumberInMemory", s, st.rf).Once().Return(errors.New("sentinels in memory mismatch"))
 	st.check.On("CheckSentinelSlavesNumberInMemory", s, st.rf).Once().Return(errors.New("slaves in memory mismatch"))
-	st.heal.On("RestoreSentinel", s).Once().Return(nil)
-	st.check.On("GetSentinelFailover", mock.Anything).Maybe().Return(redis.SentinelFailover{}, nil)
+	st.heal.On("RestoreSentinel", s, mock.Anything).Once().Return(nil)
+	st.check.On("GetSentinelFailover", mock.Anything, mock.Anything).Maybe().Return(redis.SentinelFailover{}, nil)
 	st.heal.On("SetSentinelCustomConfig", s, st.rf).Once().Return(nil)
 
 	require.NoError(t, st.run([]string{s}))
@@ -145,8 +145,8 @@ func TestSentinelResetFailedResetIsNotRecorded(t *testing.T) {
 	st.heal.ExpectedCalls, st.heal.Calls = nil, nil
 	st.check.On("CheckSentinelNumberInMemory", a, st.rf).Once().Return(nil)
 	st.check.On("CheckSentinelNumberInMemory", b, st.rf).Once().Return(errors.New("sentinels in memory mismatch"))
-	st.heal.On("RestoreSentinel", b).Once().Return(errors.New("ERR unknown subcommand"))
-	st.check.On("GetSentinelFailover", mock.Anything).Maybe().Return(redis.SentinelFailover{}, nil)
+	st.heal.On("RestoreSentinel", b, mock.Anything).Once().Return(errors.New("ERR unknown subcommand"))
+	st.check.On("GetSentinelFailover", mock.Anything, mock.Anything).Maybe().Return(redis.SentinelFailover{}, nil)
 
 	require.Error(t, st.run([]string{a, b}))
 
@@ -172,7 +172,7 @@ func TestUnreachableSentinelSkipsTheLaterSteps(t *testing.T) {
 	assert.Equal(t, redisfailoverv1.NotHealthyState, st.rf.Status.State)
 	assert.Equal(t, "sentinel(s) 10.0.1.1 unreachable", st.rf.Status.Message)
 	assert.Equal(t, []string{"Skipping unreachable sentinel 10.0.1.1: dial tcp 10.0.1.1:26379: i/o timeout"}, st.logger.warnings)
-	st.heal.AssertNotCalled(t, "RestoreSentinel", mock.Anything)
+	st.heal.AssertNotCalled(t, "RestoreSentinel", mock.Anything, mock.Anything)
 	st.check.AssertExpectations(t)
 	st.heal.AssertExpectations(t)
 	for _, property := range []string{metrics.SENTINEL_NUMBER_IN_MEMORY_MISMATCH, metrics.REDIS_SLAVES_NUMBER_IN_MEMORY_MISMATCH, metrics.APPLY_SENTINEL_CONFIG} {
@@ -190,8 +190,8 @@ func TestSentinelCheckKubernetesErrorIsNotUnreachable(t *testing.T) {
 	apiErr := &url.Error{Op: "Get", URL: "https://10.96.0.1:443/api/v1/pods", Err: errors.New("i/o timeout")}
 	st.check.On("CheckSentinelNumberInMemory", s, st.rf).Once().Return(nil)
 	st.check.On("CheckSentinelSlavesNumberInMemory", s, st.rf).Once().Return(apiErr)
-	st.heal.On("RestoreSentinel", s).Once().Return(nil)
-	st.check.On("GetSentinelFailover", mock.Anything).Maybe().Return(redis.SentinelFailover{}, nil)
+	st.heal.On("RestoreSentinel", s, mock.Anything).Once().Return(nil)
+	st.check.On("GetSentinelFailover", mock.Anything, mock.Anything).Maybe().Return(redis.SentinelFailover{}, nil)
 	st.heal.On("SetSentinelCustomConfig", s, st.rf).Once().Return(nil)
 
 	require.NoError(t, st.run([]string{s}))

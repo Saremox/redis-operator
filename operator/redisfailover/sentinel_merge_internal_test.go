@@ -144,16 +144,16 @@ func (mt *mergeTest) reconcile(t *testing.T, round mgRound) mgResult {
 	mt.check.On("GetSentinelsIPs", mt.rf).Once().Return(round.sentinels, nil)
 	mt.check.On("GetMasterIP", mt.rf).Maybe().Return(mgMaster, nil)
 	for _, sip := range round.sentinels {
-		mt.check.On("CheckSentinelMonitor", sip, mgMaster, "0").Once().Return(round.monitor[sip])
+		mt.check.On("CheckSentinelMonitor", sip, mock.Anything, mgMaster, "0").Once().Return(round.monitor[sip])
 		mt.check.On("CheckSentinelNumberInMemory", sip, mt.rf).Maybe().Return(round.count[sip])
 		mt.check.On("CheckSentinelSlavesNumberInMemory", sip, mt.rf).Maybe().Return(nil)
 		failover := redis.SentinelFailover{}
 		if sip == round.failover {
 			failover = redis.SentinelFailover{InProgress: true, State: "wait_promotion", Master: mgMaster + ":6379"}
 		}
-		mt.check.On("GetSentinelFailover", sip).Maybe().Return(failover, nil)
+		mt.check.On("GetSentinelFailover", sip, mock.Anything).Maybe().Return(failover, nil)
 		mt.heal.On("NewSentinelMonitor", sip, mgMaster, mt.rf).Maybe().Return(nil)
-		mt.heal.On("RestoreSentinel", sip).Maybe().Return(round.resetErr[sip])
+		mt.heal.On("RestoreSentinel", sip, mock.Anything).Maybe().Return(round.resetErr[sip])
 		mt.heal.On("SetSentinelCustomConfig", sip, mt.rf).Maybe().Return(nil)
 	}
 
@@ -744,11 +744,11 @@ func TestStalePeerResetErrors(t *testing.T) {
 		mt := newMergeTest()
 		round := mgDeleted(0, mgDead(mgS3, "r3"))
 		mt.check.ExpectedCalls, mt.heal.ExpectedCalls = nil, nil
-		mt.heal.On("RestoreSentinel", mgS1).Once().Return(errors.New("ERR unknown subcommand"))
+		mt.heal.On("RestoreSentinel", mgS1, mock.Anything).Once().Return(errors.New("ERR unknown subcommand"))
 		mt.check.On("GetUnknownSentinelAddrs", mt.rf).Once().Return(round.addrs(), nil)
 		mt.check.On("GetSentinelsIPs", mt.rf).Once().Return(round.sentinels, nil)
-		mt.check.On("CheckSentinelMonitor", mock.Anything, mgMaster, "0").Return(nil)
-		mt.check.On("GetSentinelFailover", mock.Anything).Return(redis.SentinelFailover{}, nil)
+		mt.check.On("CheckSentinelMonitor", mock.Anything, mock.Anything, mgMaster, "0").Return(nil)
+		mt.check.On("GetSentinelFailover", mock.Anything, mock.Anything).Return(redis.SentinelFailover{}, nil)
 		mt.handler.observeSentinelAddrs(mt.rf)
 
 		err := mt.handler.healSentinelMonitors(mt.rf, mgMaster)

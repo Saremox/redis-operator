@@ -32,26 +32,26 @@ func TestEmptyIPReturnsAnErrorWithoutDialing(t *testing.T) {
 	recorder := &countingRecorder{Recorder: metrics.Dummy}
 	c := New(recorder)
 	calls := map[string]func() error{
-		"GetNumberSentinelsInMemory":      func() error { _, err := c.GetNumberSentinelsInMemory(""); return err },
-		"GetNumberSentinelSlavesInMemory": func() error { _, err := c.GetNumberSentinelSlavesInMemory(""); return err },
-		"ResetSentinel":                   func() error { return c.ResetSentinel("") },
+		"GetNumberSentinelsInMemory":      func() error { _, err := c.GetNumberSentinelsInMemory("", ""); return err },
+		"GetNumberSentinelSlavesInMemory": func() error { _, err := c.GetNumberSentinelSlavesInMemory("", ""); return err },
+		"ResetSentinel":                   func() error { return c.ResetSentinel("", "") },
 		"GetSlaveOf":                      func() error { _, err := c.GetSlaveOf("", port, "pw"); return err },
 		"IsMaster":                        func() error { _, err := c.IsMaster("", port, "pw"); return err },
-		"MonitorRedisWithPort":            func() error { return c.MonitorRedisWithPort("", "10.0.0.1", port, "2", "pw") },
+		"MonitorRedisWithPort":            func() error { return c.MonitorRedisWithPort("", "10.0.0.1", port, "2", "pw", "") },
 		"MakeMaster":                      func() error { return c.MakeMaster("", port, "pw") },
 		"MakeSlaveOfWithPort":             func() error { return c.MakeSlaveOfWithPort("", port, "10.0.0.1", port, "pw") },
 		"DisconnectClients":               func() error { return c.DisconnectClients("", port, "pw") },
-		"GetSentinelMonitor":              func() error { _, _, err := c.GetSentinelMonitor(""); return err },
-		"GetSentinelReplicas":             func() error { _, err := c.GetSentinelReplicas(""); return err },
-		"SentinelMasterDown":              func() error { _, err := c.SentinelMasterDown(""); return err },
-		"SetCustomSentinelConfig":         func() error { return c.SetCustomSentinelConfig("", []string{"down-after-milliseconds 1000"}) },
+		"GetSentinelMonitor":              func() error { _, _, err := c.GetSentinelMonitor("", ""); return err },
+		"GetSentinelReplicas":             func() error { _, err := c.GetSentinelReplicas("", ""); return err },
+		"SentinelMasterDown":              func() error { _, err := c.SentinelMasterDown("", ""); return err },
+		"SetCustomSentinelConfig":         func() error { return c.SetCustomSentinelConfig("", []string{"down-after-milliseconds 1000"}, "") },
 		"SetCustomRedisConfig":            func() error { return c.SetCustomRedisConfig("", port, []string{"maxmemory 1mb"}, "pw") },
 		"SlaveIsReady":                    func() error { _, err := c.SlaveIsReady("", port, "pw"); return err },
-		"SentinelCheckQuorum":             func() error { return c.SentinelCheckQuorum("") },
+		"SentinelCheckQuorum":             func() error { return c.SentinelCheckQuorum("", "") },
 		"GetReplicationInfo":              func() error { _, err := c.GetReplicationInfo("", port, "pw"); return err },
 		"GetMemoryInfo":                   func() error { _, err := c.GetMemoryInfo("", port, "pw"); return err },
 		"SetPassword":                     func() error { return c.SetPassword("", port, "pw", "new") },
-		"SetSentinelAuthPass":             func() error { return c.SetSentinelAuthPass("", "pw") },
+		"SetSentinelAuthPass":             func() error { return c.SetSentinelAuthPass("", "pw", "") },
 	}
 	for name, call := range calls {
 		t.Run(name, func(t *testing.T) {

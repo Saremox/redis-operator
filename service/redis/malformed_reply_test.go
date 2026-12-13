@@ -28,7 +28,7 @@ func TestGetSentinelMonitorRejectsMalformedReplies(t *testing.T) {
 	for name, reply := range cases {
 		t.Run(name, func(t *testing.T) {
 			startRawSentinel(t, "127.0.0.3", reply)
-			_, _, err := newTestClient().GetSentinelMonitor("127.0.0.3")
+			_, _, err := newTestClient().GetSentinelMonitor("127.0.0.3", "")
 			assert.ErrorIs(t, err, errMalformedSentinelMaster)
 		})
 	}
@@ -44,7 +44,7 @@ func TestSentinelMasterDownRejectsMalformedReplies(t *testing.T) {
 	for name, reply := range cases {
 		t.Run(name, func(t *testing.T) {
 			startRawSentinel(t, "127.0.0.3", reply)
-			_, err := newTestClient().SentinelMasterDown("127.0.0.3")
+			_, err := newTestClient().SentinelMasterDown("127.0.0.3", "")
 			assert.ErrorIs(t, err, errMalformedSentinelMaster)
 		})
 	}
@@ -52,7 +52,7 @@ func TestSentinelMasterDownRejectsMalformedReplies(t *testing.T) {
 
 func TestSentinelMasterDownReadsAWellFormedReply(t *testing.T) {
 	startRawSentinel(t, "127.0.0.3", "*2\r\n$5\r\nflags\r\n$13\r\nmaster,s_down\r\n")
-	down, err := newTestClient().SentinelMasterDown("127.0.0.3")
+	down, err := newTestClient().SentinelMasterDown("127.0.0.3", "")
 	require.NoError(t, err)
 	assert.True(t, down)
 }

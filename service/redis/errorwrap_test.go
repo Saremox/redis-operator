@@ -50,10 +50,10 @@ func TestGetNumberSentinelsInMemory_CountOutOfRange(t *testing.T) {
 		"master0:name=mymaster,status=ok,address=10.0.0.1:6379,slaves=99999999999999999999,sentinels=99999999999999999999\r\n")
 	c := newTestClient()
 
-	_, err := c.GetNumberSentinelsInMemory(target)
+	_, err := c.GetNumberSentinelsInMemory(target, "")
 	require.EqualError(t, err, `read the sentinel count: strconv.ParseUint: parsing "99999999999999999999": value out of range`)
 
-	_, err = c.GetNumberSentinelSlavesInMemory(target)
+	_, err = c.GetNumberSentinelSlavesInMemory(target, "")
 	assert.EqualError(t, err, `read the replica count: strconv.ParseUint: parsing "99999999999999999999": value out of range`)
 }
 
@@ -62,7 +62,7 @@ func TestMonitorRedisWithPort_AuthPassError(t *testing.T) {
 	// SENTINEL REMOVE, SENTINEL MONITOR, SENTINEL SET auth-pass.
 	startRawSentinel(t, target, "+OK\r\n", "+OK\r\n", "-ERR refused\r\n")
 
-	err := newTestClient().MonitorRedisWithPort(target, "10.0.0.1", "6379", "2", "secret")
+	err := newTestClient().MonitorRedisWithPort(target, "10.0.0.1", "6379", "2", "secret", "")
 
 	assert.EqualError(t, err, "SENTINEL SET auth-pass: ERR refused")
 }
@@ -72,7 +72,7 @@ func TestSetCustomSentinelConfig_SetError(t *testing.T) {
 	// SENTINEL MASTER fails, so the client sets each value.
 	startRawSentinel(t, target, "-ERR refused\r\n")
 
-	err := newTestClient().SetCustomSentinelConfig(target, []string{"down-after-milliseconds 1000"})
+	err := newTestClient().SetCustomSentinelConfig(target, []string{"down-after-milliseconds 1000"}, "")
 
 	assert.EqualError(t, err, "SENTINEL SET down-after-milliseconds: ERR refused")
 }

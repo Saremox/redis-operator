@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"runtime/debug"
+	"slices"
 	"sync"
 	"time"
 
@@ -138,10 +139,16 @@ const authSecretIndex = "authSecret"
 
 func authSecretKey(obj any) ([]string, error) {
 	rf, ok := obj.(*redisfailoverv1.RedisFailover)
-	if !ok || rf.Spec.Auth.SecretPath == "" {
+	if !ok {
 		return nil, nil
 	}
-	return []string{rf.Namespace + "/" + rf.Spec.Auth.SecretPath}, nil
+	var keys []string
+	for _, name := range []string{rf.Spec.Auth.SecretPath, rf.Spec.Sentinel.Auth.SecretPath} {
+		if key := rf.Namespace + "/" + name; name != "" && !slices.Contains(keys, key) {
+			keys = append(keys, key)
+		}
+	}
+	return keys, nil
 }
 
 func rfKey(obj any) (string, bool) {

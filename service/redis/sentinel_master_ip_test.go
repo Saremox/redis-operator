@@ -12,7 +12,7 @@ import (
 
 func TestGetSentinelMasterIPReadsTheReply(t *testing.T) {
 	startRawSentinel(t, "127.0.0.3", "*2\r\n$8\r\n10.0.0.1\r\n$4\r\n6379\r\n")
-	ip, err := newTestClient().GetSentinelMasterIP("127.0.0.3")
+	ip, err := newTestClient().GetSentinelMasterIP("127.0.0.3", "")
 	require.NoError(t, err)
 	assert.Equal(t, "10.0.0.1", ip)
 }
@@ -29,7 +29,7 @@ func TestGetSentinelMasterIPRejectsOtherReplies(t *testing.T) {
 	for name, reply := range cases {
 		t.Run(name, func(t *testing.T) {
 			startRawSentinel(t, "127.0.0.3", reply)
-			ip, err := newTestClient().GetSentinelMasterIP("127.0.0.3")
+			ip, err := newTestClient().GetSentinelMasterIP("127.0.0.3", "")
 			require.Error(t, err)
 			assert.Empty(t, ip)
 		})
@@ -37,7 +37,7 @@ func TestGetSentinelMasterIPRejectsOtherReplies(t *testing.T) {
 }
 
 func TestGetSentinelMasterIPWithoutAnIP(t *testing.T) {
-	_, err := newTestClient().GetSentinelMasterIP("")
+	_, err := newTestClient().GetSentinelMasterIP("", "")
 	assert.ErrorIs(t, err, errNoIP)
 }
 
@@ -49,7 +49,7 @@ func TestGetSentinelMasterIPOfARealFailover(t *testing.T) {
 	startSentinelOnAddr(t, sentinelIP, master)
 	c := newTestClient()
 
-	ip, err := c.GetSentinelMasterIP(sentinelIP)
+	ip, err := c.GetSentinelMasterIP(sentinelIP, "")
 	require.NoError(t, err)
 	assert.Equal(t, master.IP, ip)
 
@@ -61,11 +61,11 @@ func TestGetSentinelMasterIPOfARealFailover(t *testing.T) {
 		return rc.Failover(bgCtx(), masterName).Err() == nil
 	}), "the Sentinel refused the failover")
 	assert.True(t, waitForCondition(t, 20*time.Second, func() bool {
-		ip, err := c.GetSentinelMasterIP(sentinelIP)
+		ip, err := c.GetSentinelMasterIP(sentinelIP, "")
 		return err == nil && ip == replica.IP
 	}), "the Sentinel does not give the promoted replica")
 
 	require.NoError(t, rc.Process(bgCtx(), rediscli.NewBoolCmd(bgCtx(), "SENTINEL", "REMOVE", masterName)))
-	_, err = c.GetSentinelMasterIP(sentinelIP)
+	_, err = c.GetSentinelMasterIP(sentinelIP, "")
 	assert.Error(t, err)
 }

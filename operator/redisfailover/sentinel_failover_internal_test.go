@@ -145,13 +145,13 @@ func (ft *sentinelFailoverTest) run(s sfReconcile) sfResult {
 		if slices.Contains(s.mismatch, sip) {
 			mismatch = errors.New("sentinels in memory mismatch")
 		}
-		c.On("CheckSentinelMonitor", sip, sfMaster, mock.Anything).Maybe().Return(wrong)
+		c.On("CheckSentinelMonitor", sip, mock.Anything, sfMaster, mock.Anything).Maybe().Return(wrong)
 		replies := s.failover[sip]
 		if len(replies) == 0 {
 			replies = []redis.SentinelFailover{{}}
 		}
 		for i, reply := range replies {
-			call := c.On("GetSentinelFailover", sip).Maybe().Return(reply, s.readErr[sip])
+			call := c.On("GetSentinelFailover", sip, mock.Anything).Maybe().Return(reply, s.readErr[sip])
 			if i < len(replies)-1 {
 				call.Once()
 			}
@@ -160,7 +160,7 @@ func (ft *sentinelFailoverTest) run(s sfReconcile) sfResult {
 		h.On("NewSentinelMonitorWithPort", sip, sfMaster, "6379", rf).Maybe().Return(nil)
 		c.On("CheckSentinelNumberInMemory", sip, rf).Maybe().Return(mismatch)
 		c.On("CheckSentinelSlavesNumberInMemory", sip, rf).Maybe().Return(nil)
-		h.On("RestoreSentinel", sip).Maybe().Return(nil)
+		h.On("RestoreSentinel", sip, mock.Anything).Maybe().Return(nil)
 		h.On("SetSentinelCustomConfig", sip, rf).Maybe().Return(nil)
 	}
 	res := sfResult{err: ft.handler.CheckAndHeal(rf)}
@@ -593,13 +593,13 @@ func TestSentinelFailoverWaitStartsAgain(t *testing.T) {
 func TestSentinelFailoverReadSkipsAnUnreachableSentinel(t *testing.T) {
 	ft := newSentinelFailoverTest(false)
 	gone := sfSentinels[0]
-	ft.check.On("GetSentinelFailover", sfSentinels[1]).Once().Return(redis.SentinelFailover{}, nil)
-	ft.check.On("GetSentinelFailover", sfSentinels[2]).Once().Return(failingOver("wait_promotion", 10*time.Second)[0], nil)
+	ft.check.On("GetSentinelFailover", sfSentinels[1], mock.Anything).Once().Return(redis.SentinelFailover{}, nil)
+	ft.check.On("GetSentinelFailover", sfSentinels[2], mock.Anything).Once().Return(failingOver("wait_promotion", 10*time.Second)[0], nil)
 	heal := ft.handler.startSentinelHeal(ft.rf)
 	heal.unreachable[gone] = true
 
 	assert.False(t, ft.handler.sentinelChangeAllowed(ft.rf, sfSentinels, heal, sfSentinels[1]))
 
-	ft.check.AssertNotCalled(t, "GetSentinelFailover", gone)
+	ft.check.AssertNotCalled(t, "GetSentinelFailover", gone, mock.Anything)
 	ft.check.AssertExpectations(t)
 }

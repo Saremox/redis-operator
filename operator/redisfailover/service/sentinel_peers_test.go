@@ -58,11 +58,11 @@ func TestGetUnknownSentinelAddrs(t *testing.T) {
 	ms.On("GetSentinelPods", namespace, rfservice.GetSentinelName(rf)).Once().Return(sentinels, nil)
 	ms.On("GetStatefulSetPods", namespace, rfservice.GetRedisName(rf)).Once().Return(redises, nil)
 	mr := &mRedisService.Client{}
-	mr.On("GetSentinelPeers", "10.0.1.1").Once().Return(redis.SentinelPeers{Master: "10.0.0.3", Peers: peerEntries("10.0.1.2", "10.0.1.3", "10.0.9.9")}, nil)
-	mr.On("GetSentinelPeers", "10.0.1.2").Once().Return(redis.SentinelPeers{Master: "10.0.9.8", Peers: peerEntries("10.0.1.1", "10.0.9.9")}, nil)
-	mr.On("GetSentinelPeers", "10.0.1.4").Once().Return(redis.SentinelPeers{}, errors.New("i/o timeout"))
-	mr.On("GetSentinelPeers", "10.0.1.5").Once().Return(redis.SentinelPeers{Master: "10.0.0.2", Peers: peerEntries("10.0.1.1")}, nil)
-	mr.On("GetSentinelPeers", "10.0.1.6").Once().Return(redis.SentinelPeers{}, errors.New("i/o timeout"))
+	mr.On("GetSentinelPeers", "10.0.1.1", "").Once().Return(redis.SentinelPeers{Master: "10.0.0.3", Peers: peerEntries("10.0.1.2", "10.0.1.3", "10.0.9.9")}, nil)
+	mr.On("GetSentinelPeers", "10.0.1.2", "").Once().Return(redis.SentinelPeers{Master: "10.0.9.8", Peers: peerEntries("10.0.1.1", "10.0.9.9")}, nil)
+	mr.On("GetSentinelPeers", "10.0.1.4", "").Once().Return(redis.SentinelPeers{}, errors.New("i/o timeout"))
+	mr.On("GetSentinelPeers", "10.0.1.5", "").Once().Return(redis.SentinelPeers{Master: "10.0.0.2", Peers: peerEntries("10.0.1.1")}, nil)
+	mr.On("GetSentinelPeers", "10.0.1.6", "").Once().Return(redis.SentinelPeers{}, errors.New("i/o timeout"))
 	checker := rfservice.NewRedisFailoverChecker(ms, mr, log.DummyLogger{}, metrics.Dummy)
 
 	addrs, err := checker.GetUnknownSentinelAddrs(rf)
@@ -94,7 +94,7 @@ func TestGetUnknownSentinelAddrsKeepsALoopbackMaster(t *testing.T) {
 	ms.On("GetSentinelPods", namespace, rfservice.GetSentinelName(rf)).Once().Return(&corev1.PodList{Items: []corev1.Pod{peersPod("10.0.1.1", corev1.PodRunning, false)}}, nil)
 	ms.On("GetStatefulSetPods", namespace, rfservice.GetRedisName(rf)).Once().Return(&corev1.PodList{}, nil)
 	mr := &mRedisService.Client{}
-	mr.On("GetSentinelPeers", "10.0.1.1").Once().Return(redis.SentinelPeers{Master: "127.0.0.1"}, nil)
+	mr.On("GetSentinelPeers", "10.0.1.1", "").Once().Return(redis.SentinelPeers{Master: "127.0.0.1"}, nil)
 	checker := rfservice.NewRedisFailoverChecker(ms, mr, log.DummyLogger{}, metrics.Dummy)
 
 	addrs, err := checker.GetUnknownSentinelAddrs(rf)
@@ -122,8 +122,8 @@ func TestGetUnknownSentinelAddrsComparesTheIPs(t *testing.T) {
 	}}, nil)
 	ms.On("GetStatefulSetPods", namespace, rfservice.GetRedisName(rf)).Once().Return(&corev1.PodList{Items: []corev1.Pod{dualStack("10.0.0.1", "fd00::1")}}, nil)
 	mr := &mRedisService.Client{}
-	mr.On("GetSentinelPeers", "10.0.1.1").Once().Return(redis.SentinelPeers{Master: "FD00:0::0001", Peers: peerEntries("fd00:0:0:0:0:0:1:2", "fd00:0::9")}, nil)
-	mr.On("GetSentinelPeers", "10.0.1.2").Once().Return(redis.SentinelPeers{Master: "fd00::0:2", Peers: peerEntries("FD00::1:1")}, nil)
+	mr.On("GetSentinelPeers", "10.0.1.1", "").Once().Return(redis.SentinelPeers{Master: "FD00:0::0001", Peers: peerEntries("fd00:0:0:0:0:0:1:2", "fd00:0::9")}, nil)
+	mr.On("GetSentinelPeers", "10.0.1.2", "").Once().Return(redis.SentinelPeers{Master: "fd00::0:2", Peers: peerEntries("FD00::1:1")}, nil)
 	checker := rfservice.NewRedisFailoverChecker(ms, mr, log.DummyLogger{}, metrics.Dummy)
 
 	addrs, err := checker.GetUnknownSentinelAddrs(rf)
@@ -164,7 +164,7 @@ func TestGetUnknownSentinelAddrsListsASentinelOnce(t *testing.T) {
 	ms.On("GetSentinelPods", namespace, rfservice.GetSentinelName(rf)).Once().Return(&corev1.PodList{Items: []corev1.Pod{peersPod("10.0.1.1", corev1.PodRunning, false)}}, nil)
 	ms.On("GetStatefulSetPods", namespace, rfservice.GetRedisName(rf)).Once().Return(&corev1.PodList{}, nil)
 	mr := &mRedisService.Client{}
-	mr.On("GetSentinelPeers", "10.0.1.1").Once().Return(redis.SentinelPeers{Master: "10.0.0.1", Peers: []redis.SentinelPeer{{IP: "10.0.9.9", RunID: "old"}, {IP: "10.0.9.9", RunID: "new"}}}, nil)
+	mr.On("GetSentinelPeers", "10.0.1.1", "").Once().Return(redis.SentinelPeers{Master: "10.0.0.1", Peers: []redis.SentinelPeer{{IP: "10.0.9.9", RunID: "old"}, {IP: "10.0.9.9", RunID: "new"}}}, nil)
 	checker := rfservice.NewRedisFailoverChecker(ms, mr, log.DummyLogger{}, metrics.Dummy)
 
 	addrs, err := checker.GetUnknownSentinelAddrs(rf)
@@ -201,7 +201,7 @@ func TestGetUnknownSentinelAddrsFindsAPodWithoutAnIP(t *testing.T) {
 			ms.On("GetSentinelPods", namespace, rfservice.GetSentinelName(rf)).Once().Return(&corev1.PodList{Items: test.pods}, nil)
 			ms.On("GetStatefulSetPods", namespace, rfservice.GetRedisName(rf)).Once().Return(&corev1.PodList{}, nil)
 			mr := &mRedisService.Client{}
-			mr.On("GetSentinelPeers", "10.0.1.1").Once().Return(redis.SentinelPeers{Master: "10.0.0.1"}, nil)
+			mr.On("GetSentinelPeers", "10.0.1.1", "").Once().Return(redis.SentinelPeers{Master: "10.0.0.1"}, nil)
 			checker := rfservice.NewRedisFailoverChecker(ms, mr, log.DummyLogger{}, metrics.Dummy)
 
 			addrs, err := checker.GetUnknownSentinelAddrs(rf)

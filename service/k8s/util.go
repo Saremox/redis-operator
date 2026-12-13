@@ -3,6 +3,7 @@ package k8s
 import (
 	"encoding/json"
 	"fmt"
+	"strings"
 
 	redisfailoverv1 "github.com/saremox/redis-operator/api/redisfailover/v1"
 	"github.com/saremox/redis-operator/log"
@@ -135,6 +136,28 @@ func GetRedisPassword(s Services, rf *redisfailoverv1.RedisFailover) (string, er
 	}
 
 	return "", fmt.Errorf("secret \"%s\" does not have a password field", rf.Spec.Auth.SecretPath)
+}
+
+// GetSentinelPassword returns the password key of the sentinel.auth.secretPath
+// Secret, or an empty string without sentinel.auth.secretPath. sentinel.conf
+// holds the password on one line, so a line break in it is an error.
+func GetSentinelPassword(s Services, rf *redisfailoverv1.RedisFailover) (string, error) {
+	name := rf.Spec.Sentinel.Auth.SecretPath
+	if name == "" {
+		return "", nil
+	}
+	secret, err := s.GetSecret(rf.Namespace, name)
+	if err != nil {
+		return "", err
+	}
+	password, ok := secret.Data["password"]
+	if !ok {
+		return "", fmt.Errorf("secret \"%s\" does not have a password field", name)
+	}
+	if strings.ContainsAny(string(password), "\r\n") {
+		return "", fmt.Errorf("the password in secret \"%s\" has a line break, which sentinel.conf cannot hold", name)
+	}
+	return string(password), nil
 }
 
 // marshalPatch returns the JSON of a patch. The code builds each patch from

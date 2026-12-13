@@ -2,6 +2,7 @@ package service
 
 import (
 	"fmt"
+	"slices"
 
 	appsv1 "k8s.io/api/apps/v1"
 	corev1 "k8s.io/api/core/v1"
@@ -85,7 +86,7 @@ func generateSentinelPodSpec(rf *redisfailoverv1.RedisFailover, labels map[strin
 }
 
 func generateSentinelConfigCopyContainer(rf *redisfailoverv1.RedisFailover) corev1.Container {
-	return corev1.Container{
+	container := corev1.Container{
 		Name:            "sentinel-config-copy",
 		Image:           rf.Spec.Sentinel.Image,
 		ImagePullPolicy: pullPolicy(rf.Spec.Sentinel.ImagePullPolicy),
@@ -116,6 +117,11 @@ func generateSentinelConfigCopyContainer(rf *redisfailoverv1.RedisFailover) core
 			},
 		},
 	}
+	if env := sentinelPasswordEnv(rf, "SENTINEL_PASSWORD", nil); env != nil {
+		container.Env = env
+		container.Command = []string{"sh", "-c", fmt.Sprintf(sentinelConfigCopyScript, sentinelConfigFileName)}
+	}
+	return container
 }
 
 func generateSentinelContainer(rf *redisfailoverv1.RedisFailover) corev1.Container {
@@ -124,7 +130,9 @@ func generateSentinelContainer(rf *redisfailoverv1.RedisFailover) corev1.Contain
 		Image:           rf.Spec.Sentinel.Image,
 		ImagePullPolicy: pullPolicy(rf.Spec.Sentinel.ImagePullPolicy),
 		SecurityContext: getContainerSecurityContext(rf.Spec.Sentinel.ContainerSecurityContext),
-		Env:             rf.Spec.Sentinel.Env,
+		// redis-cli in the probes and in a startup script reads
+		// REDISCLI_AUTH.
+		Env: append(slices.Clone(rf.Spec.Sentinel.Env), sentinelPasswordEnv(rf, "REDISCLI_AUTH", rf.Spec.Sentinel.Env)...),
 		Ports: []corev1.ContainerPort{
 			{
 				Name:          "sentinel",

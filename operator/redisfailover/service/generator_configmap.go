@@ -129,8 +129,8 @@ func generateRedisConfigMap(rf *redisfailoverv1.RedisFailover, labels map[string
 // Then Redis 7 and later pause the writes on SIGTERM and wait for the
 // replicas, and Sentinel fails over after down-after-milliseconds. The
 // pause also fails after a password change in place: the env keeps the old
-// password. Sentinel has no password, so only the local calls send
-// REDIS_PASSWORD.
+// password. With sentinel.auth.secretPath, sentinel_cli sends the Sentinel
+// password from the Secret volume.
 const redisShutdownFailoverScript = `t=; command -v timeout >/dev/null 2>&1 && t="timeout 2"
 local_cli() {
 	if [ -n "${REDIS_PASSWORD}" ]; then
@@ -139,7 +139,7 @@ local_cli() {
 		$t redis-cli -p %[2]v "$@"
 	fi
 }
-replicas_behind() {
+%[5]sreplicas_behind() {
 	info=$(local_cli INFO replication | tr -d '\r')
 	top=""
 	for line in $info; do
@@ -164,7 +164,7 @@ master=""
 retries=0
 while [ -z "$master" ] && [ "$retries" -lt 3 ]; do
 	retries=$((retries + 1))
-	master=$($t redis-cli -h %[1]v -p 26379 --csv SENTINEL get-master-addr-by-name %[3]v | tr ',' ' ' | tr -d '\"' |cut -d' ' -f1)
+	master=$(%[4]s --csv SENTINEL get-master-addr-by-name %[3]v | tr ',' ' ' | tr -d '\"' |cut -d' ' -f1)
 	if [ -z "$master" ]; then
 		sleep 1
 	fi
@@ -191,7 +191,7 @@ if [ "$master" = "$self" ]; then
   	retries=0
   	while [ "$failover" != "OK" ] && [ "$retries" -lt 3 ] && [ "$(date +%%s)" -lt "$((deadline - 3))" ]; do
   		retries=$((retries + 1))
-  		failover=$($t redis-cli -h %[1]v -p 26379 SENTINEL failover %[3]v)
+  		failover=$(%[4]s SENTINEL failover %[3]v)
   		if [ "$failover" != "OK" ]; then
   			sleep 1
   		fi
@@ -201,7 +201,7 @@ if [ "$master" = "$self" ]; then
   	else
   		while { [ -z "$master" ] || [ "$master" = "$self" ]; } && [ "$(date +%%s)" -lt "$deadline" ]; do
   			sleep 1
-  			master=$($t redis-cli -h %[1]v -p 26379 --csv SENTINEL get-master-addr-by-name %[3]v | tr ',' ' ' | tr -d '\"' |cut -d' ' -f1)
+  			master=$(%[4]s --csv SENTINEL get-master-addr-by-name %[3]v | tr ',' ' ' | tr -d '\"' |cut -d' ' -f1)
   		done
   		if [ -z "$master" ] || [ "$master" = "$self" ]; then
   			echo "shutdown.sh: sentinel did not report a new master before the deadline" >&2
@@ -212,6 +212,13 @@ if [ "$master" = "$self" ]; then
   	local_cli CLIENT UNPAUSE
   fi
 fi
+`
+
+// sentinelCLIScript reads the Sentinel password on each call, because the
+// kubelet updates the file of the Secret volume after a change.
+const sentinelCLIScript = `sentinel_cli() {
+	REDISCLI_AUTH="$(cat %[1]s)" %[2]s "$@"
+}
 `
 
 func generateRedisShutdownConfigMap(rf *redisfailoverv1.RedisFailover, labels map[string]string, ownerRefs []metav1.OwnerReference) *corev1.ConfigMap {
@@ -226,8 +233,16 @@ func generateRedisShutdownConfigMap(rf *redisfailoverv1.RedisFailover, labels ma
 	// that nothing else has to change and a user who runs the script by hand
 	// still finds it.
 	shutdownContent := ""
+	// Without sentinel.auth the script stays as it was, so an upgrade of the
+	// operator does not change the ConfigMap.
+	sentinelCLI := fmt.Sprintf("$t redis-cli -h %s -p 26379", GetSentinelName(rf))
+	sentinelCLIFunc := ""
+	if redisSentinelAuth(rf) {
+		sentinelCLIFunc = fmt.Sprintf(sentinelCLIScript, sentinelPasswordFile, sentinelCLI)
+		sentinelCLI = "sentinel_cli"
+	}
 	if rf.SentinelsAllowed() {
-		shutdownContent = fmt.Sprintf(redisShutdownFailoverScript, GetSentinelName(rf), port, SentinelMasterName(rf))
+		shutdownContent = fmt.Sprintf(redisShutdownFailoverScript, GetSentinelName(rf), port, SentinelMasterName(rf), sentinelCLI, sentinelCLIFunc)
 	}
 	shutdownContent += fmt.Sprintf(`cmd="redis-cli -p %v"
 if [ ! -z "${REDIS_PASSWORD}" ]; then

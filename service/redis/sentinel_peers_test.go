@@ -23,7 +23,7 @@ func sentinelsReply(ips ...string) string {
 func TestGetSentinelPeersReadsTheGroup(t *testing.T) {
 	startRawSentinel(t, "127.0.0.3", sentinelMasterReply("name", masterName, "ip", "10.0.0.1", "port", "6379", "flags", "master"), sentinelsReply("10.0.1.2", "10.0.9.9"))
 
-	got, err := newTestClient().GetSentinelPeers("127.0.0.3")
+	got, err := newTestClient().GetSentinelPeers("127.0.0.3", "")
 
 	require.NoError(t, err)
 	assert.Equal(t, SentinelPeers{Master: "10.0.0.1", Peers: []SentinelPeer{{IP: "10.0.1.2", LastHello: -1}, {IP: "10.0.9.9", LastHello: -1}}}, got)
@@ -47,7 +47,7 @@ func TestGetSentinelPeersReadsTheEntries(t *testing.T) {
 		sentinelMasterReply("runid", "r6", "flags", "sentinel")
 	startRawSentinel(t, "127.0.0.3", sentinelMasterReply("name", masterName, "ip", "10.0.0.1", "port", "6379", "flags", "master"), peers)
 
-	got, err := newTestClient().GetSentinelPeers("127.0.0.3")
+	got, err := newTestClient().GetSentinelPeers("127.0.0.3", "")
 
 	require.NoError(t, err)
 	assert.Equal(t, SentinelPeers{Master: "10.0.0.1", Peers: []SentinelPeer{
@@ -94,12 +94,12 @@ func TestGetSentinelPeersErrors(t *testing.T) {
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
 			startRawSentinel(t, "127.0.0.3", test.replies...)
-			got, err := newTestClient().GetSentinelPeers("127.0.0.3")
+			got, err := newTestClient().GetSentinelPeers("127.0.0.3", "")
 			require.EqualError(t, err, test.err)
 			assert.Equal(t, SentinelPeers{}, got)
 		})
 	}
-	_, err := newTestClient().GetSentinelPeers("")
+	_, err := newTestClient().GetSentinelPeers("", "")
 	assert.ErrorIs(t, err, errNoIP)
 }
 
@@ -115,7 +115,7 @@ func TestGetSentinelPeersOfRealSentinels(t *testing.T) {
 	var got SentinelPeers
 	found := waitForCondition(t, 15*time.Second, func() bool {
 		var err error
-		got, err = newTestClient().GetSentinelPeers("127.0.0.3")
+		got, err = newTestClient().GetSentinelPeers("127.0.0.3", "")
 		return err == nil && len(got.Peers) == 1 && got.Peers[0].IP == "127.0.0.4"
 	})
 	require.True(t, found, "the Sentinels did not find each other: %+v", got)
@@ -145,7 +145,7 @@ func TestGetSentinelPeersOfAFrozenSentinel(t *testing.T) {
 	}()
 
 	start := time.Now()
-	_, err = newTestClient().GetSentinelPeers("127.0.0.3")
+	_, err = newTestClient().GetSentinelPeers("127.0.0.3", "")
 
 	require.Error(t, err)
 	assert.Less(t, time.Since(start), 1500*time.Millisecond)
@@ -154,7 +154,7 @@ func TestGetSentinelPeersOfAFrozenSentinel(t *testing.T) {
 // peerAt returns the entry of ip in the peers of the Sentinel sip.
 func peerAt(t *testing.T, sip, ip string) (SentinelPeer, bool) {
 	t.Helper()
-	group, err := newTestClient().GetSentinelPeers(sip)
+	group, err := newTestClient().GetSentinelPeers(sip, "")
 	if err != nil {
 		return SentinelPeer{}, false
 	}
@@ -184,7 +184,7 @@ func TestGetSentinelPeersShowsAForeignSentinelAtAnOldIP(t *testing.T) {
 
 	var old SentinelPeer
 	require.True(t, waitForCondition(t, 10*time.Second, func() bool {
-		n, err := c.GetNumberSentinelsInMemory(a1)
+		n, err := c.GetNumberSentinelsInMemory(a1, "")
 		var ok bool
 		old, ok = peerAt(t, a1, a3)
 		_, ok2 := peerAt(t, a1, a2)
@@ -207,13 +207,13 @@ func TestGetSentinelPeersShowsAForeignSentinelAtAnOldIP(t *testing.T) {
 		return ok && foreign.RunID != old.RunID && !foreign.Down
 	}), "the Sentinel of group B did not replace the old entry")
 	assert.Less(t, foreign.LastHello, 5*time.Second)
-	n, err := c.GetNumberSentinelsInMemory(a1)
+	n, err := c.GetNumberSentinelsInMemory(a1, "")
 	require.NoError(t, err)
 	assert.Equal(t, int32(3), n, "the count does not show the Sentinel of group B")
 
 	// The stopped Sentinel of group B sends no hello during the check.
 	require.NoError(t, b1.cmd.Process.Signal(syscall.SIGSTOP))
-	require.NoError(t, c.ResetSentinel(a1))
+	require.NoError(t, c.ResetSentinel(a1, ""))
 	_, listed := peerAt(t, a1, a3)
 	assert.False(t, listed, "the reset removes the entry")
 	_, listed = peerAt(t, a2, a3)

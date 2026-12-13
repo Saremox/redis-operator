@@ -317,7 +317,7 @@ func TestCheckSentinelNumberInMemoryGetSentinelPodsError(t *testing.T) {
 
 	ms := &mK8SService.Services{}
 	mr := &mRedisService.Client{}
-	mr.On("GetNumberSentinelsInMemory", "1.1.1.1").Once().Return(int32(0), errors.New("expected error"))
+	mr.On("GetNumberSentinelsInMemory", "1.1.1.1", "").Once().Return(int32(0), errors.New("expected error"))
 
 	checker := rfservice.NewRedisFailoverChecker(ms, mr, log.DummyLogger{}, metrics.Dummy)
 
@@ -332,7 +332,7 @@ func TestCheckSentinelNumberInMemoryGetNumberSentinelInMemoryError(t *testing.T)
 
 	ms := &mK8SService.Services{}
 	mr := &mRedisService.Client{}
-	mr.On("GetNumberSentinelsInMemory", "1.1.1.1").Once().Return(int32(0), errors.New(""))
+	mr.On("GetNumberSentinelsInMemory", "1.1.1.1", "").Once().Return(int32(0), errors.New(""))
 
 	checker := rfservice.NewRedisFailoverChecker(ms, mr, log.DummyLogger{}, metrics.Dummy)
 
@@ -347,7 +347,7 @@ func TestCheckSentinelNumberInMemoryNumberMismatch(t *testing.T) {
 
 	ms := &mK8SService.Services{}
 	mr := &mRedisService.Client{}
-	mr.On("GetNumberSentinelsInMemory", "1.1.1.1").Once().Return(int32(4), nil)
+	mr.On("GetNumberSentinelsInMemory", "1.1.1.1", "").Once().Return(int32(4), nil)
 
 	checker := rfservice.NewRedisFailoverChecker(ms, mr, log.DummyLogger{}, metrics.Dummy)
 
@@ -362,7 +362,7 @@ func TestCheckSentinelNumberInMemory(t *testing.T) {
 
 	ms := &mK8SService.Services{}
 	mr := &mRedisService.Client{}
-	mr.On("GetNumberSentinelsInMemory", "1.1.1.1").Once().Return(int32(3), nil)
+	mr.On("GetNumberSentinelsInMemory", "1.1.1.1", "").Once().Return(int32(3), nil)
 
 	checker := rfservice.NewRedisFailoverChecker(ms, mr, log.DummyLogger{}, metrics.Dummy)
 
@@ -377,7 +377,7 @@ func TestCheckSentinelSlavesNumberInMemoryGetNumberSentinelSlavesInMemoryError(t
 
 	ms := &mK8SService.Services{}
 	mr := &mRedisService.Client{}
-	mr.On("GetNumberSentinelSlavesInMemory", "1.1.1.1").Once().Return(int32(0), errors.New(""))
+	mr.On("GetNumberSentinelSlavesInMemory", "1.1.1.1", "").Once().Return(int32(0), errors.New(""))
 
 	checker := rfservice.NewRedisFailoverChecker(ms, mr, log.DummyLogger{}, metrics.Dummy)
 
@@ -392,7 +392,7 @@ func TestCheckSentinelSlavesNumberInMemoryReplicasMismatch(t *testing.T) {
 
 	ms := &mK8SService.Services{}
 	mr := &mRedisService.Client{}
-	mr.On("GetNumberSentinelSlavesInMemory", "1.1.1.1").Once().Return(int32(3), nil)
+	mr.On("GetNumberSentinelSlavesInMemory", "1.1.1.1", "").Once().Return(int32(3), nil)
 
 	checker := rfservice.NewRedisFailoverChecker(ms, mr, log.DummyLogger{}, metrics.Dummy)
 
@@ -408,7 +408,7 @@ func TestCheckSentinelSlavesNumberInMemory(t *testing.T) {
 
 	ms := &mK8SService.Services{}
 	mr := &mRedisService.Client{}
-	mr.On("GetNumberSentinelSlavesInMemory", "1.1.1.1").Once().Return(int32(4), nil)
+	mr.On("GetNumberSentinelSlavesInMemory", "1.1.1.1", "").Once().Return(int32(4), nil)
 
 	checker := rfservice.NewRedisFailoverChecker(ms, mr, log.DummyLogger{}, metrics.Dummy)
 
@@ -427,7 +427,7 @@ func TestCheckSentinelSlavesNumberInMemoryBootstrappingMismatch(t *testing.T) {
 	ms.On("GetStatefulSetPods", namespace, rfservice.GetRedisName(rf)).Once().
 		Return(podsWithPhases(corev1.PodRunning, corev1.PodRunning, corev1.PodRunning), nil)
 	mr := &mRedisService.Client{}
-	mr.On("GetNumberSentinelSlavesInMemory", "1.1.1.1").Once().Return(int32(2), nil)
+	mr.On("GetNumberSentinelSlavesInMemory", "1.1.1.1", "").Once().Return(int32(2), nil)
 
 	checker := rfservice.NewRedisFailoverChecker(ms, mr, log.DummyLogger{}, metrics.Dummy)
 
@@ -444,7 +444,7 @@ func TestCheckSentinelSlavesNumberInMemoryBootstrappingMatch(t *testing.T) {
 
 	ms := &mK8SService.Services{}
 	mr := &mRedisService.Client{}
-	mr.On("GetNumberSentinelSlavesInMemory", "1.1.1.1").Once().Return(int32(3), nil)
+	mr.On("GetNumberSentinelSlavesInMemory", "1.1.1.1", "").Once().Return(int32(3), nil)
 
 	checker := rfservice.NewRedisFailoverChecker(ms, mr, log.DummyLogger{}, metrics.Dummy)
 
@@ -474,7 +474,7 @@ func TestCheckSentinelNumberInMemoryRunningPods(t *testing.T) {
 			ms := &mK8SService.Services{}
 			ms.On("GetSentinelPods", namespace, rfservice.GetSentinelName(rf)).Once().Return(test.pods, test.podsErr)
 			mr := &mRedisService.Client{}
-			mr.On("GetNumberSentinelsInMemory", "1.1.1.1").Once().Return(test.inMemory, nil)
+			mr.On("GetNumberSentinelsInMemory", "1.1.1.1", "").Once().Return(test.inMemory, nil)
 			checker := rfservice.NewRedisFailoverChecker(ms, mr, log.DummyLogger{}, metrics.Dummy)
 
 			err := checker.CheckSentinelNumberInMemory("1.1.1.1", rf)
@@ -512,7 +512,7 @@ func TestCheckSentinelSlavesNumberInMemoryRunningPods(t *testing.T) {
 			ms := &mK8SService.Services{}
 			ms.On("GetStatefulSetPods", namespace, rfservice.GetRedisName(rf)).Once().Return(test.pods, test.podsErr)
 			mr := &mRedisService.Client{}
-			mr.On("GetNumberSentinelSlavesInMemory", "1.1.1.1").Once().Return(test.inMemory, nil)
+			mr.On("GetNumberSentinelSlavesInMemory", "1.1.1.1", "").Once().Return(test.inMemory, nil)
 			checker := rfservice.NewRedisFailoverChecker(ms, mr, log.DummyLogger{}, metrics.Dummy)
 
 			err := checker.CheckSentinelSlavesNumberInMemory("1.1.1.1", rf)
@@ -530,7 +530,7 @@ func TestCheckSentinelSlavesNumberQuorumInMemoryGetNumberSentinelSlavesInMemoryE
 
 	ms := &mK8SService.Services{}
 	mr := &mRedisService.Client{}
-	mr.On("GetNumberSentinelSlavesInMemory", "1.1.1.1").Once().Return(int32(0), errors.New(""))
+	mr.On("GetNumberSentinelSlavesInMemory", "1.1.1.1", "").Once().Return(int32(0), errors.New(""))
 
 	checker := rfservice.NewRedisFailoverChecker(ms, mr, log.DummyLogger{}, metrics.Dummy)
 
@@ -572,7 +572,7 @@ func TestCheckSentinelSlavesNumberQuorumInMemory(t *testing.T) {
 
 			ms := &mK8SService.Services{}
 			mr := &mRedisService.Client{}
-			mr.On("GetNumberSentinelSlavesInMemory", "1.1.1.1").Once().Return(test.nSlaves, nil)
+			mr.On("GetNumberSentinelSlavesInMemory", "1.1.1.1", "").Once().Return(test.nSlaves, nil)
 
 			checker := rfservice.NewRedisFailoverChecker(ms, mr, log.DummyLogger{}, metrics.Dummy)
 
@@ -591,11 +591,11 @@ func TestCheckSentinelMonitorGetSentinelMonitorError(t *testing.T) {
 
 	ms := &mK8SService.Services{}
 	mr := &mRedisService.Client{}
-	mr.On("GetSentinelMonitor", "0.0.0.0").Once().Return("", "", errors.New(""))
+	mr.On("GetSentinelMonitor", "0.0.0.0", "").Once().Return("", "", errors.New(""))
 
 	checker := rfservice.NewRedisFailoverChecker(ms, mr, log.DummyLogger{}, metrics.Dummy)
 
-	err := checker.CheckSentinelMonitor("0.0.0.0", "1.1.1.1")
+	err := checker.CheckSentinelMonitor("0.0.0.0", generateRF(), "1.1.1.1")
 	assert.Error(err)
 }
 
@@ -604,11 +604,11 @@ func TestCheckSentinelMonitorMismatch(t *testing.T) {
 
 	ms := &mK8SService.Services{}
 	mr := &mRedisService.Client{}
-	mr.On("GetSentinelMonitor", "0.0.0.0").Once().Return("2.2.2.2", "6379", nil)
+	mr.On("GetSentinelMonitor", "0.0.0.0", "").Once().Return("2.2.2.2", "6379", nil)
 
 	checker := rfservice.NewRedisFailoverChecker(ms, mr, log.DummyLogger{}, metrics.Dummy)
 
-	err := checker.CheckSentinelMonitor("0.0.0.0", "1.1.1.1")
+	err := checker.CheckSentinelMonitor("0.0.0.0", generateRF(), "1.1.1.1")
 	assert.Error(err)
 }
 
@@ -617,21 +617,21 @@ func TestCheckSentinelMonitor(t *testing.T) {
 
 	ms := &mK8SService.Services{}
 	mr := &mRedisService.Client{}
-	mr.On("GetSentinelMonitor", "0.0.0.0").Once().Return("1.1.1.1", "6379", nil)
+	mr.On("GetSentinelMonitor", "0.0.0.0", "").Once().Return("1.1.1.1", "6379", nil)
 
 	checker := rfservice.NewRedisFailoverChecker(ms, mr, log.DummyLogger{}, metrics.Dummy)
 
-	err := checker.CheckSentinelMonitor("0.0.0.0", "1.1.1.1")
+	err := checker.CheckSentinelMonitor("0.0.0.0", generateRF(), "1.1.1.1")
 	assert.NoError(err)
 }
 
 func TestGetSentinelFailover(t *testing.T) {
 	want := redis.SentinelFailover{InProgress: true, State: "wait_promotion", Timeout: 10 * time.Second}
 	mr := &mRedisService.Client{}
-	mr.On("GetSentinelFailover", "0.0.0.0").Once().Return(want, nil)
+	mr.On("GetSentinelFailover", "0.0.0.0", "").Once().Return(want, nil)
 	checker := rfservice.NewRedisFailoverChecker(&mK8SService.Services{}, mr, log.DummyLogger{}, metrics.Dummy)
 
-	got, err := checker.GetSentinelFailover("0.0.0.0")
+	got, err := checker.GetSentinelFailover("0.0.0.0", generateRF())
 
 	require.NoError(t, err)
 	assert.Equal(t, want, got)
@@ -643,11 +643,11 @@ func TestCheckSentinelMonitorWithPort(t *testing.T) {
 
 	ms := &mK8SService.Services{}
 	mr := &mRedisService.Client{}
-	mr.On("GetSentinelMonitor", "0.0.0.0").Once().Return("1.1.1.1", "6379", nil)
+	mr.On("GetSentinelMonitor", "0.0.0.0", "").Once().Return("1.1.1.1", "6379", nil)
 
 	checker := rfservice.NewRedisFailoverChecker(ms, mr, log.DummyLogger{}, metrics.Dummy)
 
-	err := checker.CheckSentinelMonitor("0.0.0.0", "1.1.1.1", "6379")
+	err := checker.CheckSentinelMonitor("0.0.0.0", generateRF(), "1.1.1.1", "6379")
 	assert.NoError(err)
 }
 
@@ -656,11 +656,11 @@ func TestCheckSentinelMonitorWithPortMismatch(t *testing.T) {
 
 	ms := &mK8SService.Services{}
 	mr := &mRedisService.Client{}
-	mr.On("GetSentinelMonitor", "0.0.0.0").Once().Return("1.1.1.1", "6379", nil)
+	mr.On("GetSentinelMonitor", "0.0.0.0", "").Once().Return("1.1.1.1", "6379", nil)
 
 	checker := rfservice.NewRedisFailoverChecker(ms, mr, log.DummyLogger{}, metrics.Dummy)
 
-	err := checker.CheckSentinelMonitor("0.0.0.0", "0.0.0.0", "6379")
+	err := checker.CheckSentinelMonitor("0.0.0.0", generateRF(), "0.0.0.0", "6379")
 	assert.Error(err)
 }
 
@@ -669,11 +669,11 @@ func TestCheckSentinelMonitorWithPortIPMismatch(t *testing.T) {
 
 	ms := &mK8SService.Services{}
 	mr := &mRedisService.Client{}
-	mr.On("GetSentinelMonitor", "0.0.0.0").Once().Return("1.1.1.1", "6379", nil)
+	mr.On("GetSentinelMonitor", "0.0.0.0", "").Once().Return("1.1.1.1", "6379", nil)
 
 	checker := rfservice.NewRedisFailoverChecker(ms, mr, log.DummyLogger{}, metrics.Dummy)
 
-	err := checker.CheckSentinelMonitor("0.0.0.0", "1.1.1.1", "6380")
+	err := checker.CheckSentinelMonitor("0.0.0.0", generateRF(), "1.1.1.1", "6380")
 	assert.Error(err)
 }
 
@@ -2281,7 +2281,7 @@ func TestCheckSentinelQuorumAllHealthy(t *testing.T) {
 	ms.On("GetSentinelPods", namespace, rfservice.GetSentinelName(rf)).Once().Return(pods, nil)
 	mr := &mRedisService.Client{}
 	for _, ip := range []string{"1.1.1.1", "2.2.2.2", "3.3.3.3", "4.4.4.4", "5.5.5.5"} {
-		mr.On("SentinelCheckQuorum", ip).Once().Return(nil)
+		mr.On("SentinelCheckQuorum", ip, "").Once().Return(nil)
 	}
 
 	checker := rfservice.NewRedisFailoverChecker(ms, mr, log.DummyLogger{}, metrics.Dummy)
@@ -2310,11 +2310,11 @@ func TestCheckSentinelQuorumSomeFailUnderThreshold(t *testing.T) {
 	ms := &mK8SService.Services{}
 	ms.On("GetSentinelPods", namespace, rfservice.GetSentinelName(rf)).Once().Return(pods, nil)
 	mr := &mRedisService.Client{}
-	mr.On("SentinelCheckQuorum", "1.1.1.1").Once().Return(errors.New("unreachable"))
-	mr.On("SentinelCheckQuorum", "2.2.2.2").Once().Return(errors.New("unreachable"))
-	mr.On("SentinelCheckQuorum", "3.3.3.3").Once().Return(nil)
-	mr.On("SentinelCheckQuorum", "4.4.4.4").Once().Return(nil)
-	mr.On("SentinelCheckQuorum", "5.5.5.5").Once().Return(nil)
+	mr.On("SentinelCheckQuorum", "1.1.1.1", "").Once().Return(errors.New("unreachable"))
+	mr.On("SentinelCheckQuorum", "2.2.2.2", "").Once().Return(errors.New("unreachable"))
+	mr.On("SentinelCheckQuorum", "3.3.3.3", "").Once().Return(nil)
+	mr.On("SentinelCheckQuorum", "4.4.4.4", "").Once().Return(nil)
+	mr.On("SentinelCheckQuorum", "5.5.5.5", "").Once().Return(nil)
 
 	checker := rfservice.NewRedisFailoverChecker(ms, mr, log.DummyLogger{}, metrics.Dummy)
 
@@ -2342,11 +2342,11 @@ func TestCheckSentinelQuorumExceedsThreshold(t *testing.T) {
 	ms := &mK8SService.Services{}
 	ms.On("GetSentinelPods", namespace, rfservice.GetSentinelName(rf)).Once().Return(pods, nil)
 	mr := &mRedisService.Client{}
-	mr.On("SentinelCheckQuorum", "1.1.1.1").Once().Return(errors.New("unreachable"))
-	mr.On("SentinelCheckQuorum", "2.2.2.2").Once().Return(errors.New("unreachable"))
-	mr.On("SentinelCheckQuorum", "3.3.3.3").Once().Return(errors.New("unreachable"))
-	mr.On("SentinelCheckQuorum", "4.4.4.4").Once().Return(nil)
-	mr.On("SentinelCheckQuorum", "5.5.5.5").Once().Return(nil)
+	mr.On("SentinelCheckQuorum", "1.1.1.1", "").Once().Return(errors.New("unreachable"))
+	mr.On("SentinelCheckQuorum", "2.2.2.2", "").Once().Return(errors.New("unreachable"))
+	mr.On("SentinelCheckQuorum", "3.3.3.3", "").Once().Return(errors.New("unreachable"))
+	mr.On("SentinelCheckQuorum", "4.4.4.4", "").Once().Return(nil)
+	mr.On("SentinelCheckQuorum", "5.5.5.5", "").Once().Return(nil)
 
 	checker := rfservice.NewRedisFailoverChecker(ms, mr, log.DummyLogger{}, metrics.Dummy)
 
@@ -2532,9 +2532,9 @@ func TestCheckSentinelsCannotFailover(t *testing.T) {
 			}
 			mr := &mRedisService.Client{}
 			for i, v := range test.views {
-				mr.On("GetSentinelMonitor", sentinels[i]).Maybe().Return(v.master, "6379", v.masterErr)
-				mr.On("SentinelMasterDown", sentinels[i]).Maybe().Return(!v.up, v.downErr)
-				mr.On("GetSentinelReplicas", sentinels[i]).Maybe().Return(v.replicas, v.replicaErr)
+				mr.On("GetSentinelMonitor", sentinels[i], "").Maybe().Return(v.master, "6379", v.masterErr)
+				mr.On("SentinelMasterDown", sentinels[i], "").Maybe().Return(!v.up, v.downErr)
+				mr.On("GetSentinelReplicas", sentinels[i], "").Maybe().Return(v.replicas, v.replicaErr)
 			}
 
 			checker := rfservice.NewRedisFailoverChecker(ms, mr, log.DummyLogger{}, metrics.Dummy)
