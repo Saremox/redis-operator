@@ -116,7 +116,7 @@ func TestPodIsScheduling(t *testing.T) {
 			name: "unknown phase with no deletion timestamp is not scheduling",
 			pod: &corev1.Pod{
 				Status: corev1.PodStatus{
-					Phase: corev1.PodUnknown, //nolint:staticcheck // Old API servers can still report it.
+					Phase: corev1.PodUnknown, //nolint:staticcheck // The API still has this phase.
 				},
 			},
 			expected: false,
@@ -178,7 +178,7 @@ func TestPodIsTerminal(t *testing.T) {
 			name: "unknown phase is not terminal",
 			pod: &corev1.Pod{
 				Status: corev1.PodStatus{
-					Phase: corev1.PodUnknown, //nolint:staticcheck // Old API servers can still report it.
+					Phase: corev1.PodUnknown, //nolint:staticcheck // The API still has this phase.
 				},
 			},
 			expected: false,
