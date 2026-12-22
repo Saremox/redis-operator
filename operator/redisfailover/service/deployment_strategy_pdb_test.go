@@ -21,8 +21,8 @@ import (
 func TestSentinelDeploymentStrategy(t *testing.T) {
 	assert := assert.New(t)
 
-	maxSurge := intstr.FromInt(1)
-	maxUnavailable := intstr.FromInt(0)
+	maxSurge := intstr.FromInt32(1)
+	maxUnavailable := intstr.FromInt32(0)
 	strategy := appsv1.DeploymentStrategy{
 		Type: appsv1.RollingUpdateDeploymentStrategyType,
 		RollingUpdate: &appsv1.RollingUpdateDeployment{
@@ -61,13 +61,13 @@ func TestPodDisruptionBudgetMinAvailableOverride(t *testing.T) {
 			name:        "default with >2 replicas is 2",
 			override:    nil,
 			redisReplic: 3,
-			expected:    intstr.FromInt(2),
+			expected:    intstr.FromInt32(2),
 		},
 		{
 			name:        "default with <=2 replicas is 1",
 			override:    nil,
 			redisReplic: 2,
-			expected:    intstr.FromInt(1),
+			expected:    intstr.FromInt32(1),
 		},
 		{
 			name:        "explicit override wins",
@@ -109,12 +109,12 @@ func TestSentinelPodDisruptionBudgetMinAvailable(t *testing.T) {
 		override *intstr.IntOrString
 		expected intstr.IntOrString
 	}{
-		{name: "defaults from the sentinel replicas, not the redis ones", replicas: 2, expected: intstr.FromInt(1)},
-		{name: "one replica", replicas: 1, expected: intstr.FromInt(1)},
-		{name: "quorum of 3 replicas", replicas: 3, expected: intstr.FromInt(2)},
-		{name: "quorum of 4 replicas", replicas: 4, expected: intstr.FromInt(3)},
-		{name: "quorum of 5 replicas", replicas: 5, expected: intstr.FromInt(3)},
-		{name: "quorum of 7 replicas", replicas: 7, expected: intstr.FromInt(4)},
+		{name: "defaults from the sentinel replicas, not the redis ones", replicas: 2, expected: intstr.FromInt32(1)},
+		{name: "one replica", replicas: 1, expected: intstr.FromInt32(1)},
+		{name: "quorum of 3 replicas", replicas: 3, expected: intstr.FromInt32(2)},
+		{name: "quorum of 4 replicas", replicas: 4, expected: intstr.FromInt32(3)},
+		{name: "quorum of 5 replicas", replicas: 5, expected: intstr.FromInt32(3)},
+		{name: "quorum of 7 replicas", replicas: 7, expected: intstr.FromInt32(4)},
 		{name: "explicit override wins", replicas: 5, override: new(intstr.FromString("60%")), expected: intstr.FromString("60%")},
 	}
 
