@@ -545,19 +545,19 @@ func TestSentinelServiceExporterPort(t *testing.T) {
 	sentinelPort := corev1.ServicePort{
 		Name:       "sentinel",
 		Port:       26379,
-		TargetPort: intstr.FromInt(26379),
+		TargetPort: intstr.FromInt32(26379),
 		Protocol:   corev1.ProtocolTCP,
 	}
 	metricsPort := corev1.ServicePort{
 		Name:       "metrics",
 		Port:       9355,
-		TargetPort: intstr.FromInt(9355),
+		TargetPort: intstr.FromInt32(9355),
 		Protocol:   corev1.ProtocolTCP,
 	}
 	customMetricsPort := corev1.ServicePort{
 		Name:       "metrics",
 		Port:       19355,
-		TargetPort: intstr.FromInt(19355),
+		TargetPort: intstr.FromInt32(19355),
 		Protocol:   corev1.ProtocolTCP,
 	}
 
@@ -1227,13 +1227,13 @@ func TestRedisPDBUsesRedisReplicaCount(t *testing.T) {
 			name:             "Redis replicas > 2 gives minAvailable 2",
 			redisReplicas:    3,
 			sentinelReplicas: 1, // should not affect Redis PDB
-			expectedMin:      intstr.FromInt(2),
+			expectedMin:      intstr.FromInt32(2),
 		},
 		{
 			name:             "Redis replicas <= 2 gives minAvailable 1",
 			redisReplicas:    2,
 			sentinelReplicas: 5, // should not affect Redis PDB
-			expectedMin:      intstr.FromInt(1),
+			expectedMin:      intstr.FromInt32(1),
 		},
 	}
 
@@ -1272,13 +1272,13 @@ func TestSentinelPDBUsesSentinelReplicaCount(t *testing.T) {
 			name:             "Sentinel replicas > 2 gives minAvailable 2",
 			redisReplicas:    1, // should not affect Sentinel PDB
 			sentinelReplicas: 3,
-			expectedMin:      intstr.FromInt(2),
+			expectedMin:      intstr.FromInt32(2),
 		},
 		{
 			name:             "Sentinel replicas <= 2 gives minAvailable 1",
 			redisReplicas:    5, // should not affect Sentinel PDB
 			sentinelReplicas: 2,
-			expectedMin:      intstr.FromInt(1),
+			expectedMin:      intstr.FromInt32(1),
 		},
 	}
 

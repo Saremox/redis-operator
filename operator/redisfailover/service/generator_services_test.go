@@ -103,7 +103,7 @@ func serviceKinds() []serviceKind {
 					ObjectMeta: metav1.ObjectMeta{Name: "rfs-" + rfName, Namespace: ns, Labels: componentLabels("sentinel", rfName), OwnerReferences: owners},
 					Spec: corev1.ServiceSpec{
 						Selector: componentLabels("sentinel", rfName),
-						Ports:    []corev1.ServicePort{{Name: "sentinel", Port: 26379, Protocol: corev1.ProtocolTCP, TargetPort: intstr.FromInt(26379)}},
+						Ports:    []corev1.ServicePort{{Name: "sentinel", Port: 26379, Protocol: corev1.ProtocolTCP, TargetPort: intstr.FromInt32(26379)}},
 					},
 				}
 			},

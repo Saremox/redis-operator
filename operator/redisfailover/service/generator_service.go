@@ -48,7 +48,7 @@ func generateSentinelService(rf *redisfailoverv1.RedisFailover, labels map[strin
 		svc.Spec.Ports = append(svc.Spec.Ports, corev1.ServicePort{
 			Name:       "metrics",
 			Port:       port,
-			TargetPort: intstr.FromInt(int(port)),
+			TargetPort: intstr.FromInt32(port),
 			Protocol:   corev1.ProtocolTCP,
 		})
 	}
