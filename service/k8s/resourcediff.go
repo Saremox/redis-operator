@@ -163,7 +163,7 @@ func serviceAccountUpToDate(stored, desired *corev1.ServiceAccount) bool {
 func normalizePodSpecForComparison(spec *corev1.PodSpec) {
 	spec.RestartPolicy = ""
 	spec.SchedulerName = ""
-	spec.DeprecatedServiceAccount = ""
+	spec.DeprecatedServiceAccount = "" //nolint:staticcheck // The API server still sets this field.
 
 	for i := range spec.Containers {
 		spec.Containers[i].TerminationMessagePath = ""

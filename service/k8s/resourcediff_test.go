@@ -16,7 +16,7 @@ func TestNormalizePodSpecForComparison(t *testing.T) {
 	spec := &corev1.PodSpec{
 		RestartPolicy:            corev1.RestartPolicyAlways,
 		SchedulerName:            "default-scheduler",
-		DeprecatedServiceAccount: "sa",
+		DeprecatedServiceAccount: "sa", //nolint:staticcheck // The API server still sets this field.
 		Containers: []corev1.Container{
 			{Name: "a", TerminationMessagePath: "/dev/termination-log", TerminationMessagePolicy: corev1.TerminationMessageReadFile},
 		},
@@ -29,7 +29,7 @@ func TestNormalizePodSpecForComparison(t *testing.T) {
 
 	assert.Equal(corev1.RestartPolicy(""), spec.RestartPolicy)
 	assert.Empty(spec.SchedulerName)
-	assert.Empty(spec.DeprecatedServiceAccount)
+	assert.Empty(spec.DeprecatedServiceAccount) //nolint:staticcheck // See above.
 	assert.Empty(spec.Containers[0].TerminationMessagePath)
 	assert.Empty(spec.Containers[0].TerminationMessagePolicy)
 	assert.Empty(spec.InitContainers[0].TerminationMessagePath)
