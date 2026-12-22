@@ -71,7 +71,7 @@ The manifest also contains a `ServiceMonitor`. Without the Prometheus Operator C
 You can change the kustomize setup of this repository with [components](https://kubectl.docs.kubernetes.io/guides/config_management/components/).
 The overlays are presets for the most common use cases.
 
-The `default` overlay installs the operator with the RBAC, the service account and default resource limits. The CRD is 1.1 MB, so a client-side `kubectl apply` fails on it. The reason is the 256 KiB limit for the annotations of an object. Apply the overlay server-side:
+The `default` overlay installs the operator with the RBAC, the service account and default resource limits. The CRD is 1.2 MB, so a client-side `kubectl apply` fails on it. The reason is the 256 KiB limit for the annotations of an object. Apply the overlay server-side:
 
 ```shell
 kustomize build github.com/Saremox/redis-operator/manifests/kustomize/overlays/default | kubectl apply --server-side -f -

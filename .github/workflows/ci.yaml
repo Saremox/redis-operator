@@ -165,7 +165,7 @@ jobs:
       - name: golangci-lint
         uses: golangci/golangci-lint-action@v9
         with:
-          version: v2.13.2
+          version: v2.14.0
           args: --timeout=15m
           # The findings that already exist are in the Code Quality score. This
           # job blocks the findings that a pull request adds.
@@ -308,7 +308,7 @@ jobs:
       - name: golangci-lint
         uses: golangci/golangci-lint-action@v9
         with:
-          version: v2.13.2
+          version: v2.14.0
           working-directory: test/soak
           args: --timeout=15m
           only-new-issues: true
