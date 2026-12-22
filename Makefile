@@ -29,10 +29,10 @@ BRANCH=$(shell git rev-parse --abbrev-ref HEAD)
 PROJECT_PACKAGE := github.com/saremox/redis-operator
 CODEGEN_IMAGE := ghcr.io/slok/kube-code-generator:v1.27.0
 CONTROLLER_GEN_VERSION := v0.20.1
-GOLANGCI_LINT_VERSION := v2.13.2
+GOLANGCI_LINT_VERSION := v2.14.0
 DEADCODE_VERSION := v0.53.0
 GOVULNCHECK_VERSION := v1.10.0
-MOCKERY_VERSION := v2.53.7
+MOCKERY_VERSION := v2.53.8
 CRD_MANIFESTS := manifests/databases.spotahome.com_redisfailovers.yaml \
 	manifests/kustomize/base/databases.spotahome.com_redisfailovers.yaml \
 	charts/redisoperator/crds/databases.spotahome.com_redisfailovers.yaml
