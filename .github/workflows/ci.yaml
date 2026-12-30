@@ -163,7 +163,7 @@ jobs:
           files="$(gofmt -l .)"
           if [ -n "$files" ]; then echo "$files"; exit 1; fi
       - name: golangci-lint
-        uses: golangci/golangci-lint-action@v9
+        uses: golangci/golangci-lint-action@v10
         with:
           version: v2.14.0
           args: --timeout=15m
@@ -306,7 +306,7 @@ jobs:
           go-version-file: test/soak/go.mod
           cache: false
       - name: golangci-lint
-        uses: golangci/golangci-lint-action@v9
+        uses: golangci/golangci-lint-action@v10
         with:
           version: v2.14.0
           working-directory: test/soak
